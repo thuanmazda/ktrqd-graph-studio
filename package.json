@@ -7,13 +7,13 @@
   "scripts": {
     "dev:web": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "dev": "concurrently -k \"npm.cmd run dev:web\" \"npm.cmd run dev:server\"",
+    "dev": "concurrently -k \"npm run dev:web\" \"npm run dev:server\"",
     "build:web": "vite build",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.mjs",
     "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/preload.cjs",
-    "build": "npm.cmd run build:web && npm.cmd run build:server",
+    "build": "npm run build:web && npm run build:server",
     "start": "node dist-server/index.mjs",
-    "build:exe": "npm.cmd run build:web && npm.cmd run build:electron && electron-builder --config electron-builder.yml --win portable",
+    "build:exe": "npm run build:web && npm run build:electron && electron-builder --config electron-builder.yml --win portable",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

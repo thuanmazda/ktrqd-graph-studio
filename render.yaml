@@ -1,13 +1,25 @@
+# Render Blueprint — KTRQĐ Graph Studio
+# Render tự nhận file này ở thư mục gốc repo: Dashboard -> New -> Blueprint -> chọn repo.
 services:
   - type: web
     name: ktrqd-graph-studio
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build
+    region: singapore
+    branch: main
+    # --include=dev: vite/esbuild nằm trong devDependencies, cần cho bước build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    autoDeploy: true
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
+      # Bỏ qua tải binary Electron (~100 MB) — bản web không cần
+      - key: ELECTRON_SKIP_BINARY_DOWNLOAD
+        value: "1"
+      # Tùy chọn: khóa API cho tính năng AI Vision (nhập trên Dashboard)
       - key: GEMINI_API_KEY
         sync: false

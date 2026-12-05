@@ -8,3 +8,5 @@ release/
 *.mp4
 *.log
 .DS_Store
+
+doc/
