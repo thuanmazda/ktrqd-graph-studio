@@ -1,0 +1,20 @@
+appId: com.ktrqd.graphstudio
+productName: KTRQD Graph Studio
+directories:
+  output: release
+  buildResources: build
+files:
+  - "dist/**/*"
+  - "dist-electron/**/*"
+  - "package.json"
+extraResources:
+  - "build/icon.png"
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.png
+  signAndEditExecutable: false
+portable:
+  artifactName: "KTRQD-Graph-Studio-Portable.exe"

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-server/
+dist-electron/
+release/
+.env
+.env.local
+*.mp4
+*.log
+.DS_Store
