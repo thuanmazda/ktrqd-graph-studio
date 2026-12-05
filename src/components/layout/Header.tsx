@@ -4,6 +4,7 @@ import {
   CirclePlus,
   Download,
   Eraser,
+  HelpCircle,
   Languages,
   Moon,
   MousePointer2,
@@ -19,7 +20,6 @@ import {
 import { GRAPH_PRESETS } from "@/engine"
 import { useI18n } from "@/i18n/useI18n"
 import { useGraphStore, type ToolMode } from "@/store/useGraphStore"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -37,23 +37,24 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import type { GuideTab } from "@/components/layout/GuideDialog"
 
 export interface HeaderProps {
   onOpenVision: () => void
   onOpenExport: () => void
   onOpenSettings: () => void
+  onOpenGuide: (tab?: GuideTab) => void
 }
 
 export function Header({
   onOpenVision,
   onOpenExport,
   onOpenSettings,
+  onOpenGuide,
 }: HeaderProps) {
   const { t, language } = useI18n()
 
   const activePresetId = useGraphStore((s) => s.activePresetId)
-  const nodes = useGraphStore((s) => s.nodes)
-  const edges = useGraphStore((s) => s.edges)
   const past = useGraphStore((s) => s.past)
   const future = useGraphStore((s) => s.future)
   const toolMode = useGraphStore((s) => s.toolMode)
@@ -66,9 +67,13 @@ export function Header({
   const setLanguage = useGraphStore((s) => s.setLanguage)
   const toggleTheme = useGraphStore((s) => s.toggleTheme)
 
-  const activePreset = GRAPH_PRESETS.find((p) => p.id === activePresetId)
+  const activePresetIdx = GRAPH_PRESETS.findIndex((p) => p.id === activePresetId)
+  const activePreset =
+    activePresetIdx >= 0 ? GRAPH_PRESETS[activePresetIdx] : undefined
   const presetButtonLabel = activePreset
-    ? activePreset.badge ?? (language === "vi" ? activePreset.nameVi : activePreset.nameEn)
+    ? language === "vi"
+      ? `Bài mẫu ${activePresetIdx + 1}`
+      : `Sample ${activePresetIdx + 1}`
     : t.input.presets
 
   const toolItems: Array<{
@@ -105,25 +110,19 @@ export function Header({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        {/* Left: Brand & Preset Selector */}
+      <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        {/* Left: Brand, Preset Selector & Undo/Redo */}
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
               <Network className="size-4" />
             </div>
-            <div className="hidden flex-col leading-tight sm:flex">
-              <span className="text-sm font-semibold tracking-tight">
-                {t.app.title}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {nodes.length} {t.canvas.nodes.toLowerCase()} · {edges.length}{" "}
-                {t.canvas.edges.toLowerCase()}
-              </span>
-            </div>
+            <span className="hidden text-sm font-semibold tracking-tight sm:inline">
+              {t.app.title}
+            </span>
           </div>
 
-          <Separator orientation="vertical" className="mx-1 hidden h-6 sm:block" />
+          <Separator orientation="vertical" className="mx-0.5 hidden h-5 sm:block" />
 
           {/* Preset Dropdown */}
           <DropdownMenu>
@@ -138,30 +137,28 @@ export function Header({
               <DropdownMenuSeparator />
               {GRAPH_PRESETS.map((preset) => {
                 const isActive = preset.id === activePresetId
+                const countBadge =
+                  language === "vi"
+                    ? `${preset.graph.nodes.length}đ · ${preset.graph.edges.length}c`
+                    : `${preset.graph.nodes.length}n · ${preset.graph.edges.length}e`
                 return (
                   <DropdownMenuItem
                     key={preset.id}
                     onSelect={() => loadPreset(preset.id)}
-                    className="flex items-start justify-between gap-2 py-2"
+                    className="flex items-center justify-between gap-2 py-1.5"
                   >
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-sm font-medium">
-                        {language === "vi" ? preset.nameVi : preset.nameEn}
-                      </span>
-                      <span className="line-clamp-1 text-xs text-muted-foreground">
-                        {language === "vi"
-                          ? preset.descriptionVi
-                          : preset.descriptionEn}
-                      </span>
-                    </div>
-                    {preset.badge && (
-                      <Badge
-                        variant={isActive ? "default" : "secondary"}
-                        className="shrink-0 text-[10px]"
-                      >
-                        {preset.badge}
-                      </Badge>
-                    )}
+                    <span
+                      className={
+                        isActive
+                          ? "truncate text-xs font-semibold text-primary"
+                          : "truncate text-xs font-medium"
+                      }
+                    >
+                      {language === "vi" ? preset.nameVi : preset.nameEn}
+                    </span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                      {countBadge}
+                    </span>
                   </DropdownMenuItem>
                 )
               })}
@@ -169,16 +166,16 @@ export function Header({
               <DropdownMenuItem
                 variant="destructive"
                 onSelect={() => loadPreset("clear")}
-                className="gap-2"
+                className="gap-2 text-xs"
               >
-                <Eraser className="size-4" />
+                <Eraser className="size-3.5" />
                 <span>{t.canvas.clearGraph}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
           {/* Undo / Redo */}
-          <div className="hidden items-center gap-1 md:flex">
+          <div className="hidden items-center gap-0.5 md:flex">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -239,7 +236,7 @@ export function Header({
           </ToggleGroup>
         </div>
 
-        {/* Right: Vision CTA, Export, Language, Theme, Settings */}
+        {/* Right: Vision CTA, Export, Guide, Language, Theme, Settings */}
         <div className="flex items-center gap-1.5">
           <Button
             size="sm"
@@ -269,7 +266,26 @@ export function Header({
             <TooltipContent>{t.export.title}</TooltipContent>
           </Tooltip>
 
-          <Separator orientation="vertical" className="mx-0.5 h-6" />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onOpenGuide("text")}
+                className="gap-1.5"
+              >
+                <HelpCircle className="size-4" />
+                <span className="hidden sm:inline">
+                  {language === "vi" ? "Hướng dẫn" : "Guide"}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {language === "vi" ? "Hướng dẫn & Nhập liệu" : "Guide & Data Reference"}
+            </TooltipContent>
+          </Tooltip>
+
+          <Separator orientation="vertical" className="mx-0.5 h-5" />
 
           <Tooltip>
             <TooltipTrigger asChild>

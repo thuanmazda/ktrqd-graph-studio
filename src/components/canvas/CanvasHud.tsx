@@ -4,8 +4,6 @@ import {
   Grid3X3,
   Image as ImageIcon,
   Maximize2,
-  Redo2,
-  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -44,8 +42,6 @@ export function CanvasHud({ className }: CanvasHudProps) {
   const isVi = language === 'vi';
 
   const nodes = useGraphStore((s) => s.nodes);
-  const past = useGraphStore((s) => s.past);
-  const future = useGraphStore((s) => s.future);
   const zoom = useGraphStore((s) => s.zoom);
   const pan = useGraphStore((s) => s.pan);
   const snapToGrid = useGraphStore((s) => s.snapToGrid);
@@ -53,8 +49,6 @@ export function CanvasHud({ className }: CanvasHudProps) {
   const traceOpacity = useGraphStore((s) => s.traceOpacity);
   const showTraceImage = useGraphStore((s) => s.showTraceImage);
 
-  const undo = useGraphStore((s) => s.undo);
-  const redo = useGraphStore((s) => s.redo);
   const setZoom = useGraphStore((s) => s.setZoom);
   const setPan = useGraphStore((s) => s.setPan);
   const setSnapToGrid = useGraphStore((s) => s.setSnapToGrid);
@@ -97,7 +91,7 @@ export function CanvasHud({ className }: CanvasHudProps) {
 
     const xs = nodes.map((n) => n.x);
     const ys = nodes.map((n) => n.y);
-    const pad = 72;
+    const pad = 84;
     const minX = Math.min(...xs) - pad;
     const maxX = Math.max(...xs) + pad;
     const minY = Math.min(...ys) - pad;
@@ -116,29 +110,6 @@ export function CanvasHud({ className }: CanvasHudProps) {
     });
   }
 
-  const legendItems = [
-    {
-      label: isVi ? 'Nguồn (S)' : 'Source (S)',
-      dotClass: 'bg-cyan-500 border-cyan-600',
-    },
-    {
-      label: isVi ? 'Đích (Z)' : 'Sink (Z)',
-      dotClass: 'bg-red-500 border-red-600',
-    },
-    {
-      label: isVi ? 'Đường tối ưu' : 'Optimal Path',
-      dotClass: 'bg-emerald-500 border-emerald-600',
-    },
-    {
-      label: isVi ? 'Đã duyệt' : 'Visited',
-      dotClass: 'bg-indigo-500 border-indigo-600',
-    },
-    {
-      label: isVi ? 'Bị khóa' : 'Blocked',
-      dotClass: 'border-dashed border-slate-400 bg-slate-200/60 dark:bg-slate-800/60',
-    },
-  ];
-
   return (
     <TooltipProvider delayDuration={200}>
       {/* Top-Right Floating Controls HUD */}
@@ -148,41 +119,6 @@ export function CanvasHud({ className }: CanvasHudProps) {
           className,
         )}
       >
-        {/* Undo / Redo */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={past.length === 0}
-              onClick={undo}
-              aria-label={t.canvas.undo}
-            >
-              <Undo2 className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t.canvas.undo}</TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={future.length === 0}
-              onClick={redo}
-              aria-label={t.canvas.redo}
-            >
-              <Redo2 className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t.canvas.redo}</TooltipContent>
-        </Tooltip>
-
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
-
         {/* Zoom Controls */}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -321,21 +257,6 @@ export function CanvasHud({ className }: CanvasHudProps) {
             </Popover>
           </>
         )}
-      </div>
-
-      {/* Bottom-Left Compact Legend Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full border bg-background/90 px-3 py-1.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/75">
-        {legendItems.map((item) => (
-          <div key={item.label} className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                'inline-block size-2.5 rounded-full border',
-                item.dotClass,
-              )}
-            />
-            <span>{item.label}</span>
-          </div>
-        ))}
       </div>
     </TooltipProvider>
   );

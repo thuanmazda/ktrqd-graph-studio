@@ -322,4 +322,112 @@ describe('Parsers, Presets, Layout & Report Export', () => {
     const mfHtml = generateHtmlReport(mfPreset.graph, mfRes, 'vi');
     expect(mfHtml).toContain('23');
   });
+
+  it('round-trips logistics-ktrqd multi-word Vietnamese cities and weight/capacity via serializeEdgeList + parseEdgeList', () => {
+    const preset = getPresetById('logistics-ktrqd')!;
+    const serialized = serializeEdgeList(preset.graph);
+    expect(serialized).toContain('Hà Nội -> Bắc Ninh: 4 / 18');
+
+    const freshParsed = parseEdgeList(serialized, true);
+    expect(freshParsed.directed).toBe(true);
+    expect(freshParsed.nodes).toHaveLength(8);
+    expect(freshParsed.edges).toHaveLength(13);
+
+    const origDij = runDijkstra(preset.graph);
+    const parsedDij = runDijkstra(freshParsed);
+    expect(parsedDij.reachable).toBe(true);
+    expect(parsedDij.totalCost).toBe(origDij.totalCost);
+
+    const origFlow = runMaxFlow(preset.graph);
+    const parsedFlow = runMaxFlow(freshParsed);
+    expect(parsedFlow.maxFlow).toBe(origFlow.maxFlow);
+
+    // Check individual weights & capacities preserved
+    const labelById = new Map(freshParsed.nodes.map((n) => [n.id, n.label]));
+    const hnToBn = freshParsed.edges.find(
+      (e) => labelById.get(e.source) === 'Hà Nội' && labelById.get(e.target) === 'Bắc Ninh',
+    );
+    expect(hnToBn?.weight).toBe(4);
+    expect(hnToBn?.capacity).toBe(18);
+
+    // Passing existingGraph preserves node IDs, coordinates, and sourceId/sinkId
+    const preserved = parseEdgeList(serialized, true, preset.graph);
+    expect(preserved.sourceId).toBe('HN');
+    expect(preserved.sinkId).toBe('CL');
+    expect(preserved.nodes.find((n) => n.id === 'HN')).toMatchObject({
+      id: 'HN',
+      label: 'Hà Nội',
+      x: 90,
+      y: 250,
+    });
+    expect(preserved.nodes.find((n) => n.id === 'CL')).toMatchObject({
+      id: 'CL',
+      label: 'Cát Lái',
+      x: 740,
+      y: 250,
+    });
+  });
+
+  it('parses multi-word edge list variants and preserves coordinates on existingGraph edits', () => {
+    const g1 = parseEdgeList('Hà Nội -> Bắc Ninh 4 / 18');
+    expect(g1.directed).toBe(true);
+    expect(g1.nodes.map((n) => n.label)).toEqual(['Hà Nội', 'Bắc Ninh']);
+    expect(g1.edges[0]).toMatchObject({ weight: 4, capacity: 18 });
+
+    const g2 = parseEdgeList('Hà Nội -> Bắc Ninh: 4 / 18');
+    expect(g2.nodes.map((n) => n.label)).toEqual(['Hà Nội', 'Bắc Ninh']);
+    expect(g2.edges[0]).toMatchObject({ weight: 4, capacity: 18 });
+
+    const g3 = parseEdgeList('Hà Nội, Bắc Ninh, 4, 18');
+    expect(g3.nodes.map((n) => n.label)).toEqual(['Hà Nội', 'Bắc Ninh']);
+    expect(g3.edges[0]).toMatchObject({ weight: 4, capacity: 18 });
+
+    const g4 = parseEdgeList('Kho A -- Kho B: 7');
+    expect(g4.directed).toBe(false);
+    expect(g4.nodes.map((n) => n.label)).toEqual(['Kho A', 'Kho B']);
+    expect(g4.edges[0].weight).toBe(7);
+
+    const g5 = parseEdgeList('"Kho A" "Kho B" 9');
+    expect(g5.nodes.map((n) => n.label)).toEqual(['Kho A', 'Kho B']);
+    expect(g5.edges[0].weight).toBe(9);
+
+    // Preserves coordinates for matched nodes and places brand-new node without collision
+    const existing: GraphData = {
+      directed: true,
+      sourceId: 'n1',
+      sinkId: 'n2',
+      nodes: [
+        { id: 'n1', label: 'Hà Nội', x: 111, y: 222 },
+        { id: 'n2', label: 'Bắc Ninh', x: 333, y: 444 },
+      ],
+      edges: [{ id: 'e1', source: 'n1', target: 'n2', weight: 4, capacity: 18 }],
+    };
+    const updated = parseEdgeList(
+      'Hà Nội -> Bắc Ninh: 4 / 18\nBắc Ninh -> Hải Phòng: 5 / 12',
+      true,
+      existing,
+    );
+    expect(updated.sourceId).toBe('n1');
+    expect(updated.sinkId).toBe('n2');
+    const hn = updated.nodes.find((n) => n.id === 'n1')!;
+    const bn = updated.nodes.find((n) => n.id === 'n2')!;
+    const hp = updated.nodes.find((n) => n.label === 'Hải Phòng')!;
+    expect(hn).toMatchObject({ x: 111, y: 222 });
+    expect(bn).toMatchObject({ x: 333, y: 444 });
+    expect(Math.hypot(hp.x - hn.x, hp.y - hn.y)).toBeGreaterThanOrEqual(80);
+    expect(Math.hypot(hp.x - bn.x, hp.y - bn.y)).toBeGreaterThanOrEqual(80);
+  });
+
+  it('uses clean Bài mẫu 1..5 / Sample 1..5 preset metadata without Video/Slide/CLRS text', () => {
+    const forbidden = /video|slide|bài giảng|clrs/i;
+    for (const preset of GRAPH_PRESETS) {
+      expect(preset.nameVi).not.toMatch(forbidden);
+      expect(preset.nameEn).not.toMatch(forbidden);
+      expect(preset.badge).not.toMatch(forbidden);
+      expect(preset.descriptionVi).not.toMatch(forbidden);
+      expect(preset.descriptionEn).not.toMatch(forbidden);
+      expect(preset.graph.name ?? '').not.toMatch(forbidden);
+      expect(preset.badge).toMatch(/^Bài mẫu [1-5]$/);
+    }
+  });
 });

@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState } from "react"
 import {
   AlertCircle,
+  BookOpen,
   Check,
   CircleDot,
   Dice5,
   GitFork,
   Layers,
-  Sparkles,
   Wand2,
 } from "lucide-react"
 import { toast } from "sonner"
 import {
-  GRAPH_PRESETS,
   generateRandomGraph,
   parseAdjacencyMatrix,
   parseEdgeList,
+  parseGraphJson,
   serializeAdjacencyMatrix,
   serializeEdgeList,
+  serializeGraphJson,
   type GraphData,
 } from "@/engine"
 import { useI18n } from "@/i18n/useI18n"
@@ -35,12 +36,14 @@ import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
 
-export function GraphDataPanel() {
+export interface GraphDataPanelProps {
+  onOpenTextGuide?: () => void
+}
+
+export function GraphDataPanel({ onOpenTextGuide }: GraphDataPanelProps) {
   const { t, language } = useI18n()
 
-  const activePresetId = useGraphStore((s) => s.activePresetId)
   const nodes = useGraphStore((s) => s.nodes)
   const edges = useGraphStore((s) => s.edges)
   const directed = useGraphStore((s) => s.directed)
@@ -48,7 +51,6 @@ export function GraphDataPanel() {
   const sinkId = useGraphStore((s) => s.sinkId)
 
   const setGraph = useGraphStore((s) => s.setGraph)
-  const loadPreset = useGraphStore((s) => s.loadPreset)
   const applyLayout = useGraphStore((s) => s.applyLayout)
 
   const currentGraph: GraphData = useMemo(
@@ -70,11 +72,17 @@ export function GraphDataPanel() {
     () => serializeAdjacencyMatrix(currentGraph),
     [currentGraph]
   )
+  const serializedJson = useMemo(
+    () => serializeGraphJson(currentGraph),
+    [currentGraph]
+  )
 
   const [edgeText, setEdgeText] = useState(serializedEdges)
   const [matrixText, setMatrixText] = useState(serializedMatrix)
+  const [jsonText, setJsonText] = useState(serializedJson)
   const [edgeError, setEdgeError] = useState<string | null>(null)
   const [matrixError, setMatrixError] = useState<string | null>(null)
+  const [jsonError, setJsonError] = useState<string | null>(null)
 
   // Random graph generator popover state
   const [randomOpen, setRandomOpen] = useState(false)
@@ -93,15 +101,19 @@ export function GraphDataPanel() {
     setMatrixError(null)
   }, [serializedMatrix])
 
+  useEffect(() => {
+    setJsonText(serializedJson)
+    setJsonError(null)
+  }, [serializedJson])
+
   function handleApplyEdgeList() {
     try {
       setEdgeError(null)
-      const parsed = parseEdgeList(edgeText, directed)
+      const parsed = parseEdgeList(edgeText, directed, currentGraph)
       setGraph(parsed)
       toast.success(t.input.parseSuccess)
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : t.input.parseError
+      const msg = err instanceof Error ? err.message : t.input.parseError
       setEdgeError(msg)
     }
   }
@@ -109,13 +121,24 @@ export function GraphDataPanel() {
   function handleApplyMatrix() {
     try {
       setMatrixError(null)
-      const parsed = parseAdjacencyMatrix(matrixText, directed)
+      const parsed = parseAdjacencyMatrix(matrixText, directed, currentGraph)
       setGraph(parsed)
       toast.success(t.input.parseSuccess)
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : t.input.parseError
+      const msg = err instanceof Error ? err.message : t.input.parseError
       setMatrixError(msg)
+    }
+  }
+
+  function handleApplyJson() {
+    try {
+      setJsonError(null)
+      const parsed = parseGraphJson(jsonText)
+      setGraph(parsed)
+      toast.success(t.input.parseSuccess)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t.input.parseError
+      setJsonError(msg)
     }
   }
 
@@ -137,29 +160,38 @@ export function GraphDataPanel() {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-3.5 overflow-hidden p-3.5">
-      {/* Edge List & Adjacency Matrix Tabs */}
+      {/* Edge List, Adjacency Matrix & JSON Tabs */}
       <Tabs defaultValue="edge-list" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="edge-list" className="text-xs">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="edge-list" className="px-1.5 text-[11px]">
             {t.input.edgeList}
           </TabsTrigger>
-          <TabsTrigger value="matrix" className="text-xs">
+          <TabsTrigger value="matrix" className="px-1.5 text-[11px]">
             {t.input.adjacencyMatrix}
+          </TabsTrigger>
+          <TabsTrigger value="json" className="px-1.5 text-[11px]">
+            {t.input.jsonData}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="edge-list" className="mt-2.5 space-y-2">
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="mt-2 flex items-center justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => onOpenTextGuide?.()}
+            className="h-6 gap-1 px-2 text-[11px] text-primary hover:text-primary"
+          >
+            <BookOpen className="size-3.5" />
             <span>
               {language === "vi"
-                ? "Định dạng: u -> v: w hoặc u v w"
-                : "Format: u -> v: w or u v w"}
+                ? "? Hướng dẫn nhập text"
+                : "? Text input guide"}
             </span>
-            <span className="font-mono">
-              {edges.length} {t.canvas.edges.toLowerCase()}
-            </span>
-          </div>
+          </Button>
+        </div>
 
+        <TabsContent value="edge-list" className="mt-1.5 space-y-2">
           <Textarea
             value={edgeText}
             onChange={(e) => {
@@ -167,14 +199,16 @@ export function GraphDataPanel() {
               if (edgeError) setEdgeError(null)
             }}
             placeholder={t.input.edgeListPlaceholder}
-            rows={7}
+            rows={10}
             className="font-mono text-xs leading-relaxed"
           />
 
           {edgeError && (
             <Alert variant="destructive" className="py-2">
               <AlertCircle className="size-4" />
-              <AlertDescription className="text-xs">{edgeError}</AlertDescription>
+              <AlertDescription className="text-xs">
+                {edgeError}
+              </AlertDescription>
             </Alert>
           )}
 
@@ -189,18 +223,7 @@ export function GraphDataPanel() {
           </Button>
         </TabsContent>
 
-        <TabsContent value="matrix" className="mt-2.5 space-y-2">
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>
-              {language === "vi"
-                ? "INF / 0 = không có cung"
-                : "INF / 0 = no edge"}
-            </span>
-            <span className="font-mono">
-              {nodes.length}×{nodes.length}
-            </span>
-          </div>
-
+        <TabsContent value="matrix" className="mt-1.5 space-y-2">
           <Textarea
             value={matrixText}
             onChange={(e) => {
@@ -208,7 +231,7 @@ export function GraphDataPanel() {
               if (matrixError) setMatrixError(null)
             }}
             placeholder={t.input.adjacencyMatrixPlaceholder}
-            rows={7}
+            rows={10}
             className="font-mono text-xs leading-relaxed whitespace-pre"
           />
 
@@ -226,6 +249,38 @@ export function GraphDataPanel() {
             size="sm"
             className="w-full gap-1.5"
             onClick={handleApplyMatrix}
+          >
+            <Check className="size-3.5" />
+            <span>{t.input.applyToGraph}</span>
+          </Button>
+        </TabsContent>
+
+        <TabsContent value="json" className="mt-1.5 space-y-2">
+          <Textarea
+            value={jsonText}
+            onChange={(e) => {
+              setJsonText(e.target.value)
+              if (jsonError) setJsonError(null)
+            }}
+            placeholder='{ "directed": true, "nodes": [], "edges": [] }'
+            rows={10}
+            className="font-mono text-xs leading-relaxed whitespace-pre"
+          />
+
+          {jsonError && (
+            <Alert variant="destructive" className="py-2">
+              <AlertCircle className="size-4" />
+              <AlertDescription className="text-xs">
+                {jsonError}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <Button
+            type="button"
+            size="sm"
+            className="w-full gap-1.5"
+            onClick={handleApplyJson}
           >
             <Check className="size-3.5" />
             <span>{t.input.applyToGraph}</span>
@@ -364,69 +419,6 @@ export function GraphDataPanel() {
             </Button>
           </PopoverContent>
         </Popover>
-      </div>
-
-      <Separator />
-
-      {/* Quick Video & Lecture Presets */}
-      <div className="space-y-2">
-        <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          <Sparkles className="size-3.5 text-primary" />
-          {t.input.presets}
-        </Label>
-
-        <div className="space-y-1.5">
-          {GRAPH_PRESETS.map((preset) => {
-            const isActive = preset.id === activePresetId
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => loadPreset(preset.id)}
-                className={cn(
-                  "w-full rounded-lg border p-2.5 text-left transition-colors",
-                  isActive
-                    ? "border-primary bg-primary/8 ring-1 ring-primary/40"
-                    : "bg-card hover:bg-muted/50"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold leading-snug">
-                    {language === "vi" ? preset.nameVi : preset.nameEn}
-                  </span>
-                  {preset.badge && (
-                    <Badge
-                      variant={isActive ? "default" : "secondary"}
-                      className="shrink-0 text-[10px]"
-                    >
-                      {preset.badge}
-                    </Badge>
-                  )}
-                </div>
-                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                  {language === "vi"
-                    ? preset.descriptionVi
-                    : preset.descriptionEn}
-                </p>
-                <div className="mt-1.5 flex items-center gap-2 text-[10px] font-mono text-muted-foreground">
-                  <span>
-                    {preset.graph.nodes.length} {t.canvas.nodes.toLowerCase()}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {preset.graph.edges.length} {t.canvas.edges.toLowerCase()}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {preset.graph.directed
-                      ? t.canvas.directed
-                      : t.canvas.undirected}
-                  </span>
-                </div>
-              </button>
-            )
-          })}
-        </div>
       </div>
     </div>
   )

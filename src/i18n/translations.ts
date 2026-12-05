@@ -13,6 +13,8 @@ export interface TranslationDictionary {
     settings: string;
     help: string;
     ready: string;
+    guideTitle: string;
+    guideButton: string;
   };
   algorithms: {
     title: string;
@@ -74,6 +76,11 @@ export interface TranslationDictionary {
     mstTotalWeight: string;
     passNumber: string;
     relaxedEdges: string;
+    routingTable: string;
+    nextHop: string;
+    destination: string;
+    routePath: string;
+    status: string;
   };
   canvas: {
     tools: string;
@@ -140,6 +147,7 @@ export interface TranslationDictionary {
     applyToGraph: string;
     parseSuccess: string;
     parseError: string;
+    loadExample: string;
     presetVideoDijkstra: string;
     presetVideoMaxFlow: string;
     presetLogistics: string;
@@ -253,6 +261,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       settings: 'Cài đặt',
       help: 'Hướng dẫn',
       ready: 'Sẵn sàng',
+      guideTitle: 'Hướng dẫn sử dụng KTRQĐ Graph Studio',
+      guideButton: 'Hướng dẫn',
     },
     algorithms: {
       title: 'Thuật toán',
@@ -314,6 +324,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       mstTotalWeight: 'Tổng trọng số MST',
       passNumber: 'Lượt',
       relaxedEdges: 'Cung được cập nhật',
+      routingTable: 'Bảng định tuyến',
+      nextHop: 'Bước kế tiếp',
+      destination: 'Đích',
+      routePath: 'Tuyến đường',
+      status: 'Trạng thái',
     },
     canvas: {
       tools: 'Công cụ vẽ',
@@ -380,11 +395,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       applyToGraph: 'Áp dụng vào đồ thị',
       parseSuccess: 'Đã cập nhật đồ thị thành công',
       parseError: 'Lỗi định dạng dữ liệu',
-      presetVideoDijkstra: 'Slide 3 Video — Dijkstra (5 đỉnh)',
-      presetVideoMaxFlow: 'Slide 4 Video — Luồng cực đại (6 đỉnh)',
-      presetLogistics: 'Mạng Logistics KTRQĐ (8 đỉnh)',
-      presetNegativeWeights: 'Đồ thị trọng số âm (6 đỉnh)',
-      presetUndirectedMst: 'Mạng lưới cây khung MST (7 đỉnh)',
+      loadExample: 'Nạp thử vào đồ thị',
+      presetVideoDijkstra: 'Bài mẫu 1 — Đường đi ngắn nhất (Dijkstra)',
+      presetVideoMaxFlow: 'Bài mẫu 2 — Luồng cực đại (Max Flow)',
+      presetLogistics: 'Bài mẫu 3 — Chuỗi cung ứng (8 đỉnh)',
+      presetNegativeWeights: 'Bài mẫu 4 — Trọng số âm (Bellman-Ford)',
+      presetUndirectedMst: 'Bài mẫu 5 — Cây khung nhỏ nhất (MST)',
     },
     vision: {
       title: 'Nhận diện đồ thị từ ảnh / vẽ tay',
@@ -491,6 +507,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       settings: 'Settings',
       help: 'Help',
       ready: 'Ready',
+      guideTitle: 'KTRQĐ Graph Studio Guide',
+      guideButton: 'Guide',
     },
     algorithms: {
       title: 'Algorithm',
@@ -552,6 +570,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       mstTotalWeight: 'MST Total Weight',
       passNumber: 'Pass',
       relaxedEdges: 'Relaxed Edges',
+      routingTable: 'Routing Table',
+      nextHop: 'Next Hop',
+      destination: 'Destination',
+      routePath: 'Route',
+      status: 'Status',
     },
     canvas: {
       tools: 'Canvas Tools',
@@ -618,11 +641,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       applyToGraph: 'Apply to Graph',
       parseSuccess: 'Graph updated successfully',
       parseError: 'Invalid input format',
-      presetVideoDijkstra: 'Video Slide 3 — Dijkstra (5 nodes)',
-      presetVideoMaxFlow: 'Video Slide 4 — Max Flow (6 nodes)',
-      presetLogistics: 'KTRQĐ Logistics Network (8 nodes)',
-      presetNegativeWeights: 'Negative Weights Graph (6 nodes)',
-      presetUndirectedMst: 'Undirected MST Network (7 nodes)',
+      loadExample: 'Load into graph',
+      presetVideoDijkstra: 'Sample 1 — Shortest Path (Dijkstra)',
+      presetVideoMaxFlow: 'Sample 2 — Max Flow & Min-Cut',
+      presetLogistics: 'Sample 3 — Supply Chain (8 Nodes)',
+      presetNegativeWeights: 'Sample 4 — Negative Weights (Bellman-Ford)',
+      presetUndirectedMst: 'Sample 5 — Minimum Spanning Tree (MST)',
     },
     vision: {
       title: 'Hand-Drawn Graph Scanner',

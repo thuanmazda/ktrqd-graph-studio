@@ -84,9 +84,9 @@ export function PlaybackBar() {
     SPEED_OPTIONS.find((opt) => opt.ms === speedMs)?.ms ?? 700
 
   return (
-    <div className="pointer-events-none absolute inset-x-3 bottom-12 z-20 flex flex-col items-center gap-2">
+    <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-1.5">
       {/* Concise current-step explanation pill */}
-      <div className="pointer-events-auto flex max-w-2xl items-center gap-2 rounded-full border bg-background/85 px-3.5 py-1.5 text-xs shadow-md backdrop-blur-md">
+      <div className="pointer-events-auto flex max-w-xl items-center gap-2 rounded-full border bg-background/85 px-3 py-1 text-xs shadow-md backdrop-blur-md">
         <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
           {stepTitle}
         </Badge>
@@ -96,7 +96,7 @@ export function PlaybackBar() {
       </div>
 
       {/* Main playback controls */}
-      <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-xl border bg-background/90 px-3 py-2 shadow-lg backdrop-blur-md">
+      <div className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center gap-2 rounded-xl border bg-background/90 px-3 py-1.5 shadow-lg backdrop-blur-md">
         <div className="flex items-center gap-0.5">
           <Button
             type="button"

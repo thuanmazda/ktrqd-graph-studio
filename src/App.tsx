@@ -1,16 +1,15 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   Database,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
   PlayCircle,
 } from "lucide-react"
 import { useI18n } from "@/i18n/useI18n"
 import { useGraphStore } from "@/store/useGraphStore"
 import { CanvasHud, GraphCanvas } from "@/components/canvas"
 import { ExportDialog } from "@/components/layout/ExportDialog"
+import { GuideDialog, type GuideTab } from "@/components/layout/GuideDialog"
 import { Header } from "@/components/layout/Header"
 import { SettingsDialog } from "@/components/layout/SettingsDialog"
 import { AlgorithmPanel } from "@/components/panels/AlgorithmPanel"
@@ -22,6 +21,10 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ImageRecognitionDialog } from "@/components/vision"
+
+const MIN_DOCK_HEIGHT = 160
+const MAX_DOCK_HEIGHT = 540
+const COLLAPSED_DOCK_HEIGHT = 40
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -38,12 +41,29 @@ export default function App() {
   const { language } = useI18n()
 
   const theme = useGraphStore((s) => s.theme)
+  const runOutput = useGraphStore((s) => s.runOutput)
 
   const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [dockOpen, setDockOpen] = useState(false)
+  const [dockHeight, setDockHeight] = useState(260)
   const [visionOpen, setVisionOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideTab, setGuideTab] = useState<GuideTab>("text")
+
+  const prevRunOutputRef = useRef(runOutput)
+  const dragStateRef = useRef<{ startY: number; startHeight: number } | null>(
+    null
+  )
+
+  // Auto-open Bottom Dock whenever runOutput transitions to a new non-null result
+  useEffect(() => {
+    if (runOutput !== null && runOutput !== prevRunOutputRef.current) {
+      setDockOpen(true)
+    }
+    prevRunOutputRef.current = runOutput
+  }, [runOutput])
 
   // Sync .dark class on documentElement with store theme
   useEffect(() => {
@@ -52,7 +72,8 @@ export default function App() {
 
   // Global keyboard shortcuts
   useEffect(() => {
-    const anyModalOpen = visionOpen || exportOpen || settingsOpen
+    const anyModalOpen =
+      visionOpen || exportOpen || settingsOpen || guideOpen
 
     function handleKeyDown(e: KeyboardEvent) {
       if (isEditableElement(e.target)) return
@@ -117,7 +138,39 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [exportOpen, settingsOpen, visionOpen])
+  }, [exportOpen, guideOpen, settingsOpen, visionOpen])
+
+  function handleOpenGuide(tab: GuideTab = "text") {
+    setGuideTab(tab)
+    setGuideOpen(true)
+  }
+
+  function handleResizePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault()
+    dragStateRef.current = {
+      startY: e.clientY,
+      startHeight: dockHeight,
+    }
+
+    function onPointerMove(moveEvent: PointerEvent) {
+      if (!dragStateRef.current) return
+      const deltaY = dragStateRef.current.startY - moveEvent.clientY
+      const next = Math.max(
+        MIN_DOCK_HEIGHT,
+        Math.min(MAX_DOCK_HEIGHT, dragStateRef.current.startHeight + deltaY)
+      )
+      setDockHeight(next)
+    }
+
+    function onPointerUp() {
+      dragStateRef.current = null
+      window.removeEventListener("pointermove", onPointerMove)
+      window.removeEventListener("pointerup", onPointerUp)
+    }
+
+    window.addEventListener("pointermove", onPointerMove)
+    window.addEventListener("pointerup", onPointerUp)
+  }
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
@@ -125,12 +178,13 @@ export default function App() {
         onOpenVision={() => setVisionOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenGuide={handleOpenGuide}
       />
 
       <main className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Collapsible Sidebar (320px): Algorithm | Data */}
+        {/* Left Collapsible Sidebar (300px): Algorithm | Data */}
         {leftOpen && (
-          <aside className="flex w-[320px] shrink-0 flex-col border-r bg-sidebar/50 min-h-0">
+          <aside className="flex w-[300px] shrink-0 flex-col border-r bg-sidebar/50 min-h-0">
             <Tabs
               defaultValue="algorithm"
               className="flex h-full flex-col gap-0"
@@ -164,76 +218,76 @@ export default function App() {
                 className="min-h-0 min-w-0 flex-1 overflow-hidden"
               >
                 <ScrollArea className="h-full w-full min-w-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
-                  <GraphDataPanel />
+                  <GraphDataPanel
+                    onOpenTextGuide={() => handleOpenGuide("text")}
+                  />
                 </ScrollArea>
               </TabsContent>
             </Tabs>
           </aside>
         )}
 
-        {/* Center Flexible Canvas + Floating HUD + Playback Bar */}
-        <section className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <GraphCanvas className="h-full w-full" />
-          <CanvasHud />
-          <PlaybackBar />
+        {/* Right Main Vertical Stack: Canvas + Drag Resize Handle + Bottom Dock */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <section className="relative min-h-[220px] flex-1 overflow-hidden">
+            <GraphCanvas className="h-full w-full" />
+            <CanvasHud />
+            <PlaybackBar />
 
-          {/* Left Sidebar Collapse Toggle */}
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            onClick={() => setLeftOpen((prev) => !prev)}
-            title={
-              leftOpen
-                ? language === "vi"
-                  ? "Thu gọn bảng trái"
-                  : "Collapse left panel"
-                : language === "vi"
-                  ? "Mở bảng trái"
-                  : "Expand left panel"
+            {/* Left Sidebar Collapse Toggle */}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setLeftOpen((prev) => !prev)}
+              title={
+                leftOpen
+                  ? language === "vi"
+                    ? "Thu gọn bảng trái"
+                    : "Collapse left panel"
+                  : language === "vi"
+                    ? "Mở bảng trái"
+                    : "Expand left panel"
+              }
+              aria-label="Toggle left sidebar"
+              className="absolute top-3 left-3 z-20 bg-background/90 shadow-sm backdrop-blur-sm"
+            >
+              {leftOpen ? (
+                <PanelLeftClose className="size-4" />
+              ) : (
+                <PanelLeftOpen className="size-4" />
+              )}
+            </Button>
+          </section>
+
+          {dockOpen && (
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={
+                language === "vi"
+                  ? "Kéo để chỉnh chiều cao bảng kết quả"
+                  : "Drag to resize bottom dock"
+              }
+              onPointerDown={handleResizePointerDown}
+              className="h-1.5 shrink-0 cursor-row-resize border-t bg-border/40 transition-colors hover:bg-primary/40"
+            />
+          )}
+
+          <section
+            style={{ height: dockOpen ? dockHeight : COLLAPSED_DOCK_HEIGHT }}
+            className={
+              dockOpen
+                ? "shrink-0 overflow-hidden bg-background"
+                : "shrink-0 overflow-hidden border-t bg-background"
             }
-            aria-label="Toggle left sidebar"
-            className="absolute top-3 left-3 z-20 bg-background/90 shadow-sm backdrop-blur-sm"
           >
-            {leftOpen ? (
-              <PanelLeftClose className="size-4" />
-            ) : (
-              <PanelLeftOpen className="size-4" />
-            )}
-          </Button>
-
-          {/* Right Inspector Collapse Toggle */}
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            onClick={() => setRightOpen((prev) => !prev)}
-            title={
-              rightOpen
-                ? language === "vi"
-                  ? "Thu gọn bảng phải"
-                  : "Collapse inspector"
-                : language === "vi"
-                  ? "Mở bảng phải"
-                  : "Expand inspector"
-            }
-            aria-label="Toggle right inspector"
-            className="absolute top-14 right-3 z-20 bg-background/90 shadow-sm backdrop-blur-sm"
-          >
-            {rightOpen ? (
-              <PanelRightClose className="size-4" />
-            ) : (
-              <PanelRightOpen className="size-4" />
-            )}
-          </Button>
-        </section>
-
-        {/* Right Collapsible Inspector (360px): Table | Steps | What-If */}
-        {rightOpen && (
-          <aside className="flex w-[360px] shrink-0 flex-col border-l bg-sidebar/50 min-h-0">
-            <InspectorPanel />
-          </aside>
-        )}
+            <InspectorPanel
+              isCollapsed={!dockOpen}
+              onToggleCollapse={() => setDockOpen((v) => !v)}
+            />
+          </section>
+        </div>
       </main>
 
       {/* Modals & Notifications */}
@@ -247,6 +301,11 @@ export default function App() {
       />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+      <GuideDialog
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
+        defaultTab={guideTab}
+      />
       <Toaster position="bottom-right" richColors />
     </div>
   )

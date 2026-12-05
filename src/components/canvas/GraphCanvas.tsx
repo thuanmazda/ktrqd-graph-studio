@@ -17,10 +17,235 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { classifyFreehandStroke, type StrokePoint } from '@/vision';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  computeEdgeGeometries,
-  NODE_RADIUS,
-} from './edgeGeometry';
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface NodeSize {
+  rx: number;
+  ry: number;
+  isCircle: boolean;
+}
+
+interface EdgeGeometry {
+  pathD: string;
+  labelX: number;
+  labelY: number;
+  isCurved: boolean;
+  isSelfLoop: boolean;
+  controlPoint: Point;
+  startPoint: Point;
+  endPoint: Point;
+}
+
+const CIRCLE_RADIUS = 24;
+const CURVE_OFFSET_PX = 32;
+
+function getNodeSize(label: string): NodeSize {
+  const len = label.trim().length;
+  if (len <= 3) {
+    return { rx: CIRCLE_RADIUS, ry: CIRCLE_RADIUS, isCircle: true };
+  }
+  const rx = Math.max(30, Math.min(68, Math.ceil(len * 4.1) + 14));
+  return { rx, ry: 20, isCircle: false };
+}
+
+function normalizeVec(dx: number, dy: number): Point {
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return { x: 1, y: 0 };
+  return { x: dx / len, y: dy / len };
+}
+
+/**
+ * Computes the exact intersection of a ray starting at `center` in unit direction `dir`
+ * with the boundary of a circular (r = rx = ry) or pill/capsule (rounded-rect with rx, ry) node,
+ * optionally expanded uniformly outward by `pad`.
+ */
+function getNodePerimeterPoint(
+  center: Point,
+  size: NodeSize,
+  dir: Point,
+  pad = 0,
+): Point {
+  const unit = normalizeVec(dir.x, dir.y);
+  const effRx = size.rx + pad;
+  const effRy = size.ry + pad;
+
+  if (size.isCircle || effRx <= effRy) {
+    return {
+      x: center.x + unit.x * effRx,
+      y: center.y + unit.y * effRx,
+    };
+  }
+
+  // Stadium / capsule: central flat rectangle [-s, s] x [-R, R] + semicircle caps of radius R at (±s, 0)
+  const s = effRx - effRy;
+  const R = effRy;
+  const ax = Math.abs(unit.x);
+  const ay = Math.abs(unit.y);
+
+  let t: number;
+  if (R * ax <= s * ay && ay > 1e-6) {
+    // Hits top or bottom flat border
+    t = R / ay;
+  } else {
+    // Hits left or right semicircular cap
+    const disc = Math.max(0, R * R - s * s * ay * ay);
+    t = ax * s + Math.sqrt(disc);
+  }
+
+  return {
+    x: center.x + unit.x * t,
+    y: center.y + unit.y * t,
+  };
+}
+
+function getTopBorderY(size: NodeSize, dx: number): number {
+  if (size.isCircle) {
+    return -Math.sqrt(Math.max(0, size.ry * size.ry - dx * dx));
+  }
+  const s = Math.max(0, size.rx - size.ry);
+  const absX = Math.abs(dx);
+  if (absX <= s) return -size.ry;
+  const capDx = absX - s;
+  return -Math.sqrt(Math.max(0, size.ry * size.ry - capDx * capDx));
+}
+
+function computeEdgeGeometry(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  directed: boolean,
+): Map<string, EdgeGeometry> {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const sizeMap = new Map(nodes.map((n) => [n.id, getNodeSize(n.label)]));
+  const result = new Map<string, EdgeGeometry>();
+
+  const pairGroups = new Map<string, GraphEdge[]>();
+  const dirGroups = new Map<string, GraphEdge[]>();
+
+  for (const edge of edges) {
+    const pairKey = [edge.source, edge.target].sort().join('\0');
+    const pList = pairGroups.get(pairKey);
+    if (pList) pList.push(edge);
+    else pairGroups.set(pairKey, [edge]);
+
+    const dirKey = `${edge.source}\0${edge.target}`;
+    const dList = dirGroups.get(dirKey);
+    if (dList) dList.push(edge);
+    else dirGroups.set(dirKey, [edge]);
+  }
+
+  for (const edge of edges) {
+    const u = nodeMap.get(edge.source);
+    const v = nodeMap.get(edge.target);
+    if (!u || !v) continue;
+
+    const uSize = sizeMap.get(u.id) ?? getNodeSize(u.label);
+    const vSize = sizeMap.get(v.id) ?? getNodeSize(v.label);
+
+    if (edge.source === edge.target) {
+      const tipGap = directed ? 4 : 0;
+      const startX = u.x - 10;
+      const startY = u.y + getTopBorderY(uSize, -10);
+      const endX = u.x + 12;
+      const endY = u.y + getTopBorderY(uSize, 12) - tipGap;
+      const c1x = u.x - 34;
+      const c1y = u.y - uSize.ry - 48;
+      const c2x = u.x + 34;
+      const c2y = u.y - uSize.ry - 48;
+      const pathD = `M ${startX.toFixed(1)} ${startY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+      result.set(edge.id, {
+        pathD,
+        labelX: u.x,
+        labelY: u.y - uSize.ry - 38,
+        isCurved: true,
+        isSelfLoop: true,
+        controlPoint: { x: u.x, y: u.y - uSize.ry - 48 },
+        startPoint: { x: startX, y: startY },
+        endPoint: { x: endX, y: endY },
+      });
+      continue;
+    }
+
+    const pairKey = [edge.source, edge.target].sort().join('\0');
+    const pairEdges = pairGroups.get(pairKey) ?? [edge];
+    const dirKey = `${edge.source}\0${edge.target}`;
+    const sameDirEdges = dirGroups.get(dirKey) ?? [edge];
+    const reverseKey = `${edge.target}\0${edge.source}`;
+    const hasOpposite = (dirGroups.get(reverseKey)?.length ?? 0) > 0;
+
+    let signedOffset = 0;
+    if (pairEdges.length > 1) {
+      if (hasOpposite && sameDirEdges.length === 1 && pairEdges.length === 2) {
+        signedOffset = CURVE_OFFSET_PX;
+      } else if (hasOpposite) {
+        const idx = sameDirEdges.findIndex((e) => e.id === edge.id);
+        signedOffset = CURVE_OFFSET_PX + idx * 24;
+      } else {
+        const idx = pairEdges.findIndex((e) => e.id === edge.id);
+        const centered = idx - (pairEdges.length - 1) / 2;
+        signedOffset = centered * CURVE_OFFSET_PX;
+      }
+    }
+
+    const dx = v.x - u.x;
+    const dy = v.y - u.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1e-3) continue;
+
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const nx = -uy;
+    const ny = ux;
+
+    const mx = (u.x + v.x) / 2;
+    const my = (u.y + v.y) / 2;
+    const cx = mx + nx * signedOffset;
+    const cy = my + ny * signedOffset;
+
+    const isCurved = Math.abs(signedOffset) > 0.5;
+    const startDir = isCurved
+      ? normalizeVec(cx - u.x, cy - u.y)
+      : { x: ux, y: uy };
+    const endOutwardDir = isCurved
+      ? normalizeVec(cx - v.x, cy - v.y)
+      : { x: -ux, y: -uy };
+
+    const startPoint = getNodePerimeterPoint(u, uSize, startDir, 0);
+    const endPoint = getNodePerimeterPoint(
+      v,
+      vSize,
+      endOutwardDir,
+      directed ? 4 : 0,
+    );
+
+    const pathD = isCurved
+      ? `M ${startPoint.x.toFixed(1)} ${startPoint.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${endPoint.x.toFixed(1)} ${endPoint.y.toFixed(1)}`
+      : `M ${startPoint.x.toFixed(1)} ${startPoint.y.toFixed(1)} L ${endPoint.x.toFixed(1)} ${endPoint.y.toFixed(1)}`;
+
+    const labelX = isCurved
+      ? 0.25 * startPoint.x + 0.5 * cx + 0.25 * endPoint.x
+      : (startPoint.x + endPoint.x) / 2;
+    const labelY = isCurved
+      ? 0.25 * startPoint.y + 0.5 * cy + 0.25 * endPoint.y
+      : (startPoint.y + endPoint.y) / 2;
+
+    result.set(edge.id, {
+      pathD,
+      labelX,
+      labelY,
+      isCurved,
+      isSelfLoop: false,
+      controlPoint: { x: cx, y: cy },
+      startPoint,
+      endPoint,
+    });
+  }
+
+  return result;
+}
 
 export interface GraphCanvasProps {
   className?: string;
@@ -294,7 +519,7 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
   const edgeGeometries = useMemo(
-    () => computeEdgeGeometries(nodes, edges, directed, NODE_RADIUS),
+    () => computeEdgeGeometry(nodes, edges, directed),
     [directed, edges, nodes],
   );
 
@@ -597,7 +822,10 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
 
       const action = classifyFreehandStroke(
         pts,
-        nodes.map((n) => ({ id: n.id, x: n.x, y: n.y, radius: NODE_RADIUS })),
+        nodes.map((n) => {
+          const { rx, ry } = getNodeSize(n.label);
+          return { id: n.id, x: n.x, y: n.y, radius: Math.max(rx, ry) };
+        }),
         zoom,
       );
 
@@ -771,12 +999,16 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
     const dx = cursorWorld.x - fromNode.x;
     const dy = cursorWorld.y - fromNode.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < NODE_RADIUS + 4) return null;
+    if (dist < 1e-3) return null;
     const ux = dx / dist;
     const uy = dy / dist;
+    const fromSize = getNodeSize(fromNode.label);
+    const startPt = getNodePerimeterPoint(fromNode, fromSize, { x: ux, y: uy }, 0);
+    const perimeterDist = Math.hypot(startPt.x - fromNode.x, startPt.y - fromNode.y);
+    if (dist < perimeterDist + 4) return null;
     return {
-      x1: fromNode.x + ux * NODE_RADIUS,
-      y1: fromNode.y + uy * NODE_RADIUS,
+      x1: startPt.x,
+      y1: startPt.y,
       x2: cursorWorld.x,
       y2: cursorWorld.y,
     };
@@ -1240,6 +1472,18 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
                 (runOutput?.algorithm === 'dijkstra' ||
                   runOutput?.algorithm === 'bellman-ford');
 
+              const { rx, ry, isCircle } = getNodeSize(node.label);
+              const trimmedLabel = node.label.trim();
+              const displayLabel =
+                trimmedLabel.length > 15
+                  ? `${trimmedLabel.slice(0, 14)}…`
+                  : node.label;
+              const distText =
+                showDistBadge && distVal !== undefined
+                  ? `d=${Number.isFinite(distVal) ? formatWeight(distVal) : '∞'}`
+                  : '';
+              const distPillWidth = Math.max(44, distText.length * 6.4 + 12);
+
               return (
                 <g
                   key={node.id}
@@ -1257,54 +1501,106 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
                   )}
                   style={{ opacity: isDisabled ? 0.35 : 1 }}
                 >
+                  <title>{node.label}</title>
+
                   {/* Active exploring halo */}
-                  {isActive && (
-                    <circle
-                      r={NODE_RADIUS + 6}
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth={2.5}
-                      strokeOpacity={0.55}
-                    />
-                  )}
+                  {isActive &&
+                    (isCircle ? (
+                      <circle
+                        r={CIRCLE_RADIUS + 6}
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth={2.5}
+                        strokeOpacity={0.55}
+                      />
+                    ) : (
+                      <rect
+                        x={-(rx + 6)}
+                        y={-(ry + 6)}
+                        width={(rx + 6) * 2}
+                        height={(ry + 6) * 2}
+                        rx={ry + 6}
+                        ry={ry + 6}
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth={2.5}
+                        strokeOpacity={0.55}
+                      />
+                    ))}
 
                   {/* Selected / Pending Edge Halo */}
-                  {(isSelected || isPendingEdgeSource) && !isDisabled && (
+                  {(isSelected || isPendingEdgeSource) &&
+                    !isDisabled &&
+                    (isCircle ? (
+                      <circle
+                        r={CIRCLE_RADIUS + 5}
+                        fill="none"
+                        stroke="#2563eb"
+                        strokeWidth={2.5}
+                        strokeDasharray={isPendingEdgeSource ? '4 3' : undefined}
+                      />
+                    ) : (
+                      <rect
+                        x={-(rx + 5)}
+                        y={-(ry + 5)}
+                        width={(rx + 5) * 2}
+                        height={(ry + 5) * 2}
+                        rx={ry + 5}
+                        ry={ry + 5}
+                        fill="none"
+                        stroke="#2563eb"
+                        strokeWidth={2.5}
+                        strokeDasharray={isPendingEdgeSource ? '4 3' : undefined}
+                      />
+                    ))}
+
+                  {/* Main Vertex Shape (Circle for <=3 chars, Pill/Capsule for multi-char) */}
+                  {isCircle ? (
                     <circle
-                      r={NODE_RADIUS + 5}
-                      fill="none"
-                      stroke="#2563eb"
-                      strokeWidth={2.5}
-                      strokeDasharray={isPendingEdgeSource ? '4 3' : undefined}
+                      r={CIRCLE_RADIUS}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={isDisabled ? '5 4' : undefined}
+                    />
+                  ) : (
+                    <rect
+                      x={-rx}
+                      y={-ry}
+                      width={rx * 2}
+                      height={ry * 2}
+                      rx={ry}
+                      ry={ry}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={isDisabled ? '5 4' : undefined}
                     />
                   )}
-
-                  {/* Main Vertex Circle */}
-                  <circle
-                    r={NODE_RADIUS}
-                    fill={fill}
-                    stroke={stroke}
-                    strokeWidth={strokeWidth}
-                    strokeDasharray={isDisabled ? '5 4' : undefined}
-                  />
 
                   {/* Vertex Label */}
                   <text
                     x={0}
-                    y={4.5}
+                    y={isCircle ? 4.5 : 4}
                     textAnchor="middle"
-                    fontSize={node.label.length > 4 ? 10.5 : 13}
+                    fontSize={
+                      isCircle
+                        ? 13
+                        : trimmedLabel.length > 10
+                          ? 11
+                          : 12
+                    }
                     fontWeight={700}
                     fontFamily="system-ui, -apple-system, sans-serif"
                     fill={textColor}
                     pointerEvents="none"
                   >
-                    {node.label}
+                    {displayLabel}
                   </text>
 
                   {/* Source S micro-badge */}
                   {isSource && (
-                    <g transform={`translate(${NODE_RADIUS - 3}, ${-NODE_RADIUS + 3})`}>
+                    <g transform={`translate(${rx - 4}, ${-ry + 2})`}>
                       <circle r={8.5} fill="#06b6d4" stroke={pillBg} strokeWidth={1.5} />
                       <text
                         x={0}
@@ -1323,8 +1619,8 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
                   {isSink && (
                     <g
                       transform={`translate(${
-                        isSource ? -(NODE_RADIUS - 3) : NODE_RADIUS - 3
-                      }, ${-NODE_RADIUS + 3})`}
+                        isSource ? -(rx - 4) : rx - 4
+                      }, ${-ry + 2})`}
                     >
                       <circle r={8.5} fill="#ef4444" stroke={pillBg} strokeWidth={1.5} />
                       <text
@@ -1342,7 +1638,7 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
 
                   {/* Disabled What-If block badge */}
                   {isDisabled && (
-                    <g transform={`translate(${-NODE_RADIUS + 4}, ${NODE_RADIUS - 4})`}>
+                    <g transform={`translate(${-rx + 4}, ${ry - 4})`}>
                       <circle r={8} fill="#ef4444" stroke={pillBg} strokeWidth={1.5} />
                       <line
                         x1={-3.5}
@@ -1357,11 +1653,11 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
 
                   {/* Live distance label badge */}
                   {showDistBadge && (
-                    <g transform={`translate(0, ${NODE_RADIUS + 13})`}>
+                    <g transform={`translate(0, ${ry + 14})`}>
                       <rect
-                        x={-22}
+                        x={-distPillWidth / 2}
                         y={-9}
-                        width={44}
+                        width={distPillWidth}
                         height={16}
                         rx={8}
                         fill={isDark ? '#0f172a' : '#f8fafc'}
@@ -1377,7 +1673,7 @@ export function GraphCanvas({ className }: GraphCanvasProps) {
                         fontFamily="ui-monospace, monospace"
                         fill={isDark ? '#cbd5e1' : '#334155'}
                       >
-                        d={Number.isFinite(distVal) ? formatWeight(distVal) : '∞'}
+                        {distText}
                       </text>
                     </g>
                   )}

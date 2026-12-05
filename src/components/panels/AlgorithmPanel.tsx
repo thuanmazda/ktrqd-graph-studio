@@ -90,47 +90,36 @@ export function AlgorithmPanel() {
   const algorithmOptions: Array<{
     id: AlgorithmId
     label: string
-    desc: string
   }> = [
     {
       id: "dijkstra",
       label: t.algorithms.dijkstra,
-      desc: t.algorithms.dijkstraDesc,
     },
     {
       id: "max-flow",
       label: t.algorithms.maxFlow,
-      desc: t.algorithms.maxFlowDesc,
     },
     {
       id: "bellman-ford",
       label: t.algorithms.bellmanFord,
-      desc: t.algorithms.bellmanFordDesc,
     },
     {
       id: "floyd-warshall",
       label: t.algorithms.floydWarshall,
-      desc: t.algorithms.floydWarshallDesc,
     },
     {
       id: "k-shortest-paths",
       label: t.algorithms.kShortestPaths,
-      desc: t.algorithms.kShortestPathsDesc,
     },
     {
       id: "kruskal",
       label: t.algorithms.kruskal,
-      desc: t.algorithms.kruskalDesc,
     },
     {
       id: "prim",
       label: t.algorithms.prim,
-      desc: t.algorithms.primDesc,
     },
   ]
-
-  const currentAlgoMeta =
-    algorithmOptions.find((a) => a.id === algorithm) ?? algorithmOptions[0]
 
   const needsSource =
     algorithm === "dijkstra" ||
@@ -180,9 +169,6 @@ export function AlgorithmPanel() {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {currentAlgoMeta.desc}
-        </p>
       </div>
 
       {/* Directed / Undirected Switch */}
@@ -773,8 +759,8 @@ export function AlgorithmPanel() {
                 ) : (
                   <p className="text-xs text-muted-foreground">
                     {language === "vi"
-                      ? "Nhấp một ô (i, j) trong bảng ma trận ở thanh bên phải để tô sáng đường đi trên canvas."
-                      : "Click any cell (i, j) in the right inspector matrix to highlight the shortest path."}
+                      ? "Nhấp một ô (i, j) trong bảng ma trận bên dưới để tô sáng đường đi trên canvas."
+                      : "Click any cell (i, j) in the bottom matrix to highlight the shortest path."}
                   </p>
                 )}
               </div>

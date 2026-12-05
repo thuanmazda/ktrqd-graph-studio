@@ -3,17 +3,15 @@ import type { GraphPreset } from './types';
 export const GRAPH_PRESETS: GraphPreset[] = [
   {
     id: 'video-dijkstra',
-    nameVi: 'Video Slide 3: Đường đi ngắn nhất (Dijkstra)',
-    nameEn: 'Video Slide 3: Shortest Path (Dijkstra)',
-    descriptionVi:
-      'Đồ thị 5 đỉnh từ bài giảng KTRQĐ (Slide 3). Đường đi ngắn nhất 1 → 4 là 1 → 2 → 5 → 4 với tổng chi phí = 10.',
-    descriptionEn:
-      'Exact 5-node graph from the KTRQD lecture video (Slide 3). Shortest path 1 → 4 is 1 → 2 → 5 → 4 with total cost = 10.',
+    nameVi: 'Bài mẫu 1 — Đường đi ngắn nhất (Dijkstra)',
+    nameEn: 'Sample 1 — Shortest Path (Dijkstra)',
+    descriptionVi: 'Đồ thị có hướng 5 đỉnh.',
+    descriptionEn: '5-node directed graph.',
     recommendedAlgorithm: 'dijkstra',
-    badge: 'Video Slide 3',
+    badge: 'Bài mẫu 1',
     graph: {
       id: 'video-dijkstra',
-      name: 'Video Slide 3 (Dijkstra)',
+      name: 'Bài mẫu 1 (Dijkstra)',
       directed: true,
       sourceId: '1',
       sinkId: '4',
@@ -40,17 +38,15 @@ export const GRAPH_PRESETS: GraphPreset[] = [
   },
   {
     id: 'video-maxflow',
-    nameVi: 'Video Slide 4: Luồng cực đại (Edmonds-Karp)',
-    nameEn: 'Video Slide 4: Max Flow & Min-Cut',
-    descriptionVi:
-      'Mạng 6 đỉnh từ bài giảng KTRQĐ (Slide 4 / CLRS). Luồng cực đại 1 → 6 bằng 23 và lát cắt cực tiểu bằng 23.',
-    descriptionEn:
-      'Exact 6-node flow network from the KTRQD lecture video (Slide 4 / CLRS). Max Flow 1 → 6 = 23 and Min-Cut = 23.',
+    nameVi: 'Bài mẫu 2 — Luồng cực đại (Max Flow)',
+    nameEn: 'Sample 2 — Max Flow & Min-Cut',
+    descriptionVi: 'Mạng luồng có hướng 6 đỉnh.',
+    descriptionEn: '6-node directed flow network.',
     recommendedAlgorithm: 'max-flow',
-    badge: 'Video Slide 4',
+    badge: 'Bài mẫu 2',
     graph: {
       id: 'video-maxflow',
-      name: 'Video Slide 4 (Max Flow)',
+      name: 'Bài mẫu 2 (Max Flow)',
       directed: true,
       sourceId: '1',
       sinkId: '6',
@@ -78,17 +74,15 @@ export const GRAPH_PRESETS: GraphPreset[] = [
   },
   {
     id: 'logistics-ktrqd',
-    nameVi: 'Chuỗi cung ứng Việt Nam (8 đỉnh)',
-    nameEn: 'Vietnam Supply Chain Network (8 Nodes)',
-    descriptionVi:
-      'Mạng vận tải 8 trung tâm từ Hà Nội đến Cảng Cát Lái, phù hợp mô phỏng Dijkstra, K-đường đi ngắn nhất, Luồng cực đại và What-If.',
-    descriptionEn:
-      '8-node Vietnamese logistics network from Hanoi Hub to Cat Lai Port, suited for Dijkstra, K-Shortest Paths, Max Flow, and What-If analysis.',
+    nameVi: 'Bài mẫu 3 — Chuỗi cung ứng (8 đỉnh)',
+    nameEn: 'Sample 3 — Supply Chain (8 Nodes)',
+    descriptionVi: 'Mạng vận tải 8 trạm có chi phí và dung lượng.',
+    descriptionEn: '8-hub transport network with cost & capacity.',
     recommendedAlgorithm: 'k-shortest-paths',
-    badge: 'Logistics',
+    badge: 'Bài mẫu 3',
     graph: {
       id: 'logistics-ktrqd',
-      name: 'Logistics KTRQĐ (8 Nodes)',
+      name: 'Bài mẫu 3 (Chuỗi cung ứng)',
       directed: true,
       sourceId: 'HN',
       sinkId: 'CL',
@@ -121,17 +115,15 @@ export const GRAPH_PRESETS: GraphPreset[] = [
   },
   {
     id: 'negative-weights',
-    nameVi: 'Mạng trọng số âm (Bellman-Ford)',
-    nameEn: 'Negative Weights Graph (Bellman-Ford)',
-    descriptionVi:
-      'Đồ thị có hướng 6 đỉnh chứa cạnh chiết khấu/hoàn phí âm (không có chu trình âm) để kiểm chứng Bellman-Ford và Floyd-Warshall.',
-    descriptionEn:
-      '6-node directed graph containing negative rebate/discount edges (no negative cycle) for Bellman-Ford and Floyd-Warshall.',
+    nameVi: 'Bài mẫu 4 — Trọng số âm (Bellman-Ford)',
+    nameEn: 'Sample 4 — Negative Weights (Bellman-Ford)',
+    descriptionVi: 'Đồ thị 6 đỉnh có cạnh trọng số âm.',
+    descriptionEn: '6-node graph with negative edges.',
     recommendedAlgorithm: 'bellman-ford',
-    badge: 'Bellman-Ford',
+    badge: 'Bài mẫu 4',
     graph: {
       id: 'negative-weights',
-      name: 'Negative Weights (6 Nodes)',
+      name: 'Bài mẫu 4 (Bellman-Ford)',
       directed: true,
       sourceId: 'S',
       sinkId: 'Z',
@@ -160,17 +152,15 @@ export const GRAPH_PRESETS: GraphPreset[] = [
   },
   {
     id: 'undirected-mst',
-    nameVi: 'Mạng lưới hạ tầng vô hướng (MST)',
-    nameEn: 'Undirected Infrastructure Network (MST)',
-    descriptionVi:
-      'Đồ thị vô hướng 7 đỉnh biểu diễn chi phí lắp đặt cáp/đường nối giữa các trạm, dùng cho Kruskal và Prim.',
-    descriptionEn:
-      '7-node undirected cost network representing link installation costs across stations, ideal for Kruskal and Prim MST.',
+    nameVi: 'Bài mẫu 5 — Cây khung nhỏ nhất (MST)',
+    nameEn: 'Sample 5 — Minimum Spanning Tree (MST)',
+    descriptionVi: 'Đồ thị vô hướng 7 đỉnh.',
+    descriptionEn: '7-node undirected graph.',
     recommendedAlgorithm: 'kruskal',
-    badge: 'MST',
+    badge: 'Bài mẫu 5',
     graph: {
       id: 'undirected-mst',
-      name: 'Undirected MST (7 Nodes)',
+      name: 'Bài mẫu 5 (MST)',
       directed: false,
       sourceId: 'A',
       sinkId: 'G',

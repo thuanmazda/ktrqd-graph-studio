@@ -10,22 +10,23 @@
 
 ## 1. Tính năng nổi bật / Key Features
 
-### So sánh với bài giảng mẫu / Comparison vs. Reference Lecture Video
-| Khả năng / Capability | Video tham chiếu (Slide 3 & 4) | KTRQĐ Graph Studio |
+### So sánh với bài giảng mẫu / Comparison vs. Reference Examples
+| Khả năng / Capability | Ví dụ tĩnh / Static Reference | KTRQĐ Graph Studio |
 |---|---|---|
-| **Bài toán Đường đi ngắn nhất** | Tĩnh, ví dụ Slide 3 (`1 → 4 = 10`) | **Dijkstra**, **Bellman-Ford** (trọng số âm + phát hiện chu trình âm), **Floyd-Warshall** (ma trận mọi cặp), **K-Shortest Paths** (Yen's algorithm), playback từng bước & bảng trạng thái |
-| **Luồng cực đại / Max Flow** | Tĩnh, ví dụ Slide 4 (`1 → 6 = 23`) | **Edmonds-Karp** từng đường tăng luồng, hiển thị đồ thị thặng dư (residual graph), **Min-Cut (S, T)** & danh sách cạnh bão hòa |
+| **Bài toán Đường đi ngắn nhất** | Tĩnh, ví dụ **Bài mẫu 1** (`1 → 4 = 10`) | **Dijkstra**, **Bellman-Ford** (trọng số âm + phát hiện chu trình âm), **Floyd-Warshall** (ma trận mọi cặp), **K-Shortest Paths** (Yen's algorithm), playback từng bước, **Bảng định tuyến** & **Bảng lặp KTRQĐ** trong ngăn dưới mở rộng (**Wide Routing Dock**) |
+| **Luồng cực đại / Max Flow** | Tĩnh, ví dụ **Bài mẫu 2** (`1 → 6 = 23`) | **Edmonds-Karp** từng đường tăng luồng, hiển thị đồ thị thặng dư (residual graph), **Min-Cut (S, T)** & danh sách cạnh bão hòa |
 | **Cây khung nhỏ nhất / MST** | — | **Kruskal** (Union-Find) & **Prim** cho đồ thị vô hướng |
 | **Phân tích What-If** | — | Tạm khóa cạnh trên canvas/bảng để so sánh đường đi & chi phí thay thế tức thì |
+| **Nhập liệu linh hoạt & Hướng dẫn** | — | Nhập nhanh qua **Danh sách cung** (hỗ trợ tên đỉnh nhiều từ như `Hà Nội -> Cát Lái 12`), **Ma trận kề**, tab dữ liệu **JSON**, cùng hộp thoại **Hướng dẫn** (`Hướng dẫn` / `? Hướng dẫn nhập text`) hỗ trợ nạp thử 1-click |
 | **Nhập đồ thị vẽ tay** | — | **Vẽ tự do trên Canvas** + **Upload/Paste ảnh đồ thị** (Offline CV + Tesseract.js OCR hoặc Gemini/OpenAI/Ollama Vision) |
 | **Xuất báo cáo & chia sẻ** | — | **PNG, SVG, JSON, CSV, Markdown, HTML Report, In PDF**, kèm Song ngữ **Tiếng Việt / English** & Dark/Light Mode |
 
-### Bộ dữ liệu mẫu tích hợp / Built-in Presets
-1. **Video Slide 3 (Dijkstra)**: Đồ thị 5 đỉnh (`1 → 2 → 5 → 4`, chi phí ngắn nhất = `10`).
-2. **Video Slide 4 (Max Flow / CLRS)**: Mạng 6 đỉnh (`1 → 6`, luồng cực đại = `23`, Min-Cut = `23`).
-3. **Chuỗi cung ứng Việt Nam (8 đỉnh)**: Hà Nội → Cảng Cát Lái (phù hợp Dijkstra, K-Shortest Paths, Max Flow, What-If).
-4. **Mạng trọng số âm (Bellman-Ford)**: 6 đỉnh có cạnh âm, không chu trình âm.
-5. **Mạng lưới hạ tầng vô hướng (MST)**: 7 đỉnh dùng cho Kruskal & Prim.
+### Bộ dữ liệu mẫu tích hợp / Built-in Presets (`Bài mẫu 1..5 / Sample 1..5`)
+1. **Bài mẫu 1 / Sample 1 — Đường đi ngắn nhất (Dijkstra)**: Đồ thị có hướng 5 đỉnh (`1 → 2 → 5 → 4`, chi phí ngắn nhất = `10`).
+2. **Bài mẫu 2 / Sample 2 — Luồng cực đại (Max Flow & Min-Cut)**: Mạng luồng có hướng 6 đỉnh (`1 → 6`, luồng cực đại = `23`, Min-Cut = `23`).
+3. **Bài mẫu 3 / Sample 3 — Chuỗi cung ứng (8 đỉnh)**: Hà Nội → Cảng Cát Lái với nhãn đỉnh dạng pill rõ ràng (phù hợp Dijkstra, K-Shortest Paths, Max Flow, What-If).
+4. **Bài mẫu 4 / Sample 4 — Trọng số âm (Bellman-Ford)**: Đồ thị 6 đỉnh có cạnh trọng số âm, không chu trình âm.
+5. **Bài mẫu 5 / Sample 5 — Cây khung nhỏ nhất (MST)**: Đồ thị vô hướng 7 đỉnh dùng cho Kruskal & Prim.
 
 ---
 
