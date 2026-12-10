@@ -70,7 +70,7 @@ function readPersistedSettings(): PersistedSettings {
     const snapToGrid =
       typeof parsed.snapToGrid === 'boolean' ? parsed.snapToGrid : true;
     const vc = parsed.visionConfig;
-    const validModes = ['offline', 'server-proxy', 'gemini', 'openai', 'ollama'];
+    const validModes = ['offline', 'server-proxy', 'openrouter', 'gemini', 'openai', 'ollama'];
     const visionConfig: VisionProviderConfig = {
       mode: vc && validModes.includes(vc.mode) ? vc.mode : 'offline',
       apiKey: typeof vc?.apiKey === 'string' ? vc.apiKey : '',

@@ -6,25 +6,45 @@ import type {
 } from './types';
 
 function extractJsonText(rawText: string): string {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  if (!withoutThink) {
     throw new Error('Empty AI vision response');
   }
 
   // Match ```json ... ``` or ``` ... ``` fenced code blocks
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const fenceMatch = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch && fenceMatch[1]) {
     return fenceMatch[1].trim();
   }
 
   // Fallback: slice outermost JSON object
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
+  const firstBrace = withoutThink.indexOf('{');
+  const lastBrace = withoutThink.lastIndexOf('}');
   if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1);
+    return withoutThink.slice(firstBrace, lastBrace + 1);
   }
 
-  return trimmed;
+  return withoutThink;
+}
+
+function extractOpenAIMessageText(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part) {
+          const text = (part as { text?: unknown }).text;
+          return typeof text === 'string' ? text : '';
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -207,7 +227,7 @@ function buildVisionPrompt(directedHint?: boolean): string {
   return [
     'Analyze this hand-drawn or diagrammed graph image and extract its exact structure as JSON.',
     dirNote,
-    'Return ONLY valid JSON with this exact schema:',
+    'Return ONLY valid JSON with this exact schema (no prose, no markdown outside JSON):',
     '{',
     '  "directed": boolean,',
     '  "nodes": [{ "id": "1", "label": "1", "x": 0..1000, "y": 0..1000, "confidence": 0..1 }],',
@@ -217,6 +237,8 @@ function buildVisionPrompt(directedHint?: boolean): string {
     'Rules:',
     '- Normalize all node x and y coordinates to integers in [0, 1000].',
     '- Preserve exact node labels (numbers or letters inside circles) and edge weights (default 1 if unlabeled).',
+    '- Detect ALL curved arrows and antiparallel / opposite-direction edge pairs between the same two vertices (e.g., include both 1->2 and 2->1 as separate entries when both arrows exist).',
+    '- Inspect arrowhead tips closely to determine exact from -> to direction, and match each weight to the closest arc.',
     '- Ensure every edge from/to matches a node id in nodes.',
   ].join('\n');
 }
@@ -337,18 +359,38 @@ export async function recognizeGraphWithAI(
     return parsed;
   }
 
-  if (config.mode === 'openai' || config.mode === 'ollama') {
+  if (
+    config.mode === 'openrouter' ||
+    config.mode === 'openai' ||
+    config.mode === 'ollama'
+  ) {
     const isOllama = config.mode === 'ollama';
+    const isOpenRouter = config.mode === 'openrouter';
     const defaultBase = isOllama
       ? 'http://localhost:11434/v1'
-      : 'https://api.openai.com/v1';
-    const base = config.baseUrl.trim().replace(/\/$/, '') || defaultBase;
+      : isOpenRouter
+        ? 'https://openrouter.ai/api/v1'
+        : 'https://api.openai.com/v1';
+    const base =
+      config.baseUrl
+        .trim()
+        .replace(/\/$/, '')
+        .replace(/\/chat\/completions$/i, '') || defaultBase;
     const model =
-      config.model.trim() || (isOllama ? 'llama3.2-vision' : 'gpt-4o-mini');
+      config.model.trim() ||
+      (isOllama
+        ? 'llama3.2-vision'
+        : isOpenRouter
+          ? 'nvidia/nemotron-3.5-super-vl:free'
+          : 'gpt-4o-mini');
     const apiKey = config.apiKey.trim();
 
     if (!isOllama && !apiKey) {
-      throw new Error('OpenAI API key is required.');
+      throw new Error(
+        isOpenRouter
+          ? 'OpenRouter API key is required.'
+          : 'OpenAI API key is required.',
+      );
     }
 
     const headers: Record<string, string> = {
@@ -357,6 +399,16 @@ export async function recognizeGraphWithAI(
     if (apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
     }
+    if (isOpenRouter || base.includes('openrouter.ai')) {
+      const origin =
+        typeof window !== 'undefined' &&
+        window.location?.origin &&
+        window.location.origin !== 'null'
+          ? window.location.origin
+          : 'https://ktrqd-graph-studio.onrender.com';
+      headers['HTTP-Referer'] = origin;
+      headers['X-Title'] = 'KTRQD Graph Studio';
+    }
 
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
@@ -364,6 +416,7 @@ export async function recognizeGraphWithAI(
       body: JSON.stringify({
         model,
         temperature: 0.1,
+        max_tokens: 4096,
         messages: [
           {
             role: 'user',
@@ -387,13 +440,143 @@ export async function recognizeGraphWithAI(
     }
 
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{
+        message?: {
+          content?: unknown;
+          reasoning?: unknown;
+        };
+      }>;
     };
-    const rawText = json.choices?.[0]?.message?.content ?? '';
+    const msg = json.choices?.[0]?.message;
+    let rawText = extractOpenAIMessageText(msg?.content);
+    if (!rawText.trim() && typeof msg?.reasoning === 'string' && msg.reasoning.includes('{')) {
+      rawText = msg.reasoning;
+    }
     const parsed = parseAiVisionJson(rawText);
     parsed.engineUsed = `${config.mode}:${model}`;
     return parsed;
   }
 
   throw new Error(`AI recognition cannot run in "${config.mode}" mode.`);
+}
+
+export async function testAiProviderConnection(
+  config: VisionProviderConfig,
+): Promise<{ ok: boolean; detail: string }> {
+  if (config.mode === 'offline') {
+    return { ok: true, detail: 'Offline OCR ready' };
+  }
+
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 10000);
+
+  try {
+    if (config.mode === 'server-proxy') {
+      const base = config.baseUrl.trim().replace(/\/$/, '');
+      const res = await fetch(base ? `${base}/health` : '/health', {
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return { ok: false, detail: `HTTP ${res.status}` };
+      }
+      const data = (await res.json()) as { aiVisionConfigured?: boolean };
+      return data.aiVisionConfigured
+        ? { ok: true, detail: 'Server AI Vision configured' }
+        : { ok: false, detail: 'Server has no API key configured' };
+    }
+
+    if (config.mode === 'gemini') {
+      const apiKey = config.apiKey.trim();
+      if (!apiKey) {
+        return { ok: false, detail: 'Gemini API key is required' };
+      }
+      const model = config.model.trim() || 'gemini-2.5-flash';
+      const base =
+        config.baseUrl.trim().replace(/\/$/, '') ||
+        'https://generativelanguage.googleapis.com/v1beta';
+      const res = await fetch(
+        `${base}/models/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey)}`,
+        { signal: controller.signal },
+      );
+      if (!res.ok) {
+        return { ok: false, detail: `HTTP ${res.status}` };
+      }
+      return { ok: true, detail: `Gemini (${model}) ready` };
+    }
+
+    const isOllama = config.mode === 'ollama';
+    const isOpenRouter =
+      config.mode === 'openrouter' ||
+      config.baseUrl.toLowerCase().includes('openrouter.ai');
+    const defaultBase = isOllama
+      ? 'http://localhost:11434/v1'
+      : isOpenRouter
+        ? 'https://openrouter.ai/api/v1'
+        : 'https://api.openai.com/v1';
+    const base =
+      config.baseUrl
+        .trim()
+        .replace(/\/$/, '')
+        .replace(/\/chat\/completions$/i, '') || defaultBase;
+    const apiKey = config.apiKey.trim();
+
+    if (!isOllama && !apiKey) {
+      return {
+        ok: false,
+        detail: isOpenRouter
+          ? 'OpenRouter API key is required'
+          : 'OpenAI API key is required',
+      };
+    }
+
+    const headers: Record<string, string> = {};
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+    if (isOpenRouter) {
+      const origin =
+        typeof window !== 'undefined' &&
+        window.location?.origin &&
+        window.location.origin !== 'null'
+          ? window.location.origin
+          : 'https://ktrqd-graph-studio.onrender.com';
+      headers['HTTP-Referer'] = origin;
+      headers['X-Title'] = 'KTRQD Graph Studio';
+
+      const res = await fetch(`${base}/auth/key`, {
+        headers,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return { ok: false, detail: `HTTP ${res.status}` };
+      }
+      const payload = (await res.json().catch(() => ({}))) as {
+        data?: { label?: string; is_free_tier?: boolean };
+      };
+      const tierLabel = payload.data?.is_free_tier ? 'Free tier' : 'Active';
+      return {
+        ok: true,
+        detail: `OpenRouter (${tierLabel}${payload.data?.label ? ` · ${payload.data.label}` : ''})`,
+      };
+    }
+
+    const res = await fetch(`${base}/models`, {
+      headers,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, detail: `HTTP ${res.status}` };
+    }
+    return {
+      ok: true,
+      detail: `${isOllama ? 'Ollama' : 'OpenAI-compatible'} ready`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      detail: err instanceof Error ? err.message : 'Connection failed',
+    };
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
 }

@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 3000);
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 interface NormalizedNode {
   id: string;
@@ -78,20 +78,38 @@ function buildVisionPrompt(directedHint?: boolean): string {
 }
 
 function extractJsonText(rawText: string): string {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  if (!withoutThink) {
     throw new Error('Empty AI vision response');
   }
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const fenceMatch = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch && fenceMatch[1]) {
     return fenceMatch[1].trim();
   }
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
+  const firstBrace = withoutThink.indexOf('{');
+  const lastBrace = withoutThink.lastIndexOf('}');
   if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1);
+    return withoutThink.slice(firstBrace, lastBrace + 1);
   }
-  return trimmed;
+  return withoutThink;
+}
+
+function extractOpenAIMessageText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part) {
+          const text = (part as { text?: unknown }).text;
+          return typeof text === 'string' ? text : '';
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
 }
 
 function normalizeVisionPayload(
@@ -284,19 +302,34 @@ async function recognizeWithOpenAI(
   mimeType: string,
   prompt: string,
   requestedModel?: string,
+  providerKind: 'openai' | 'openrouter' = 'openai',
 ): Promise<StructuredGraphResponse> {
-  const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/$/, '');
-  const model = requestedModel?.trim() || process.env.VISION_MODEL?.trim() || 'gpt-4o-mini';
+  const isOpenRouter = providerKind === 'openrouter';
+  const defaultBase = isOpenRouter ? 'https://openrouter.ai/api/v1' : 'https://api.openai.com/v1';
+  const defaultModel = isOpenRouter ? 'nvidia/nemotron-3.5-super-vl:free' : 'gpt-4o-mini';
+  const baseUrl = (
+    process.env.OPENAI_BASE_URL?.trim() || defaultBase
+  )
+    .replace(/\/$/, '')
+    .replace(/\/chat\/completions$/i, '');
+  const model = requestedModel?.trim() || process.env.VISION_MODEL?.trim() || defaultModel;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
+  if (isOpenRouter || baseUrl.includes('openrouter.ai')) {
+    headers['HTTP-Referer'] = 'https://ktrqd-graph-studio.onrender.com';
+    headers['X-Title'] = 'KTRQD Graph Studio';
+  }
 
   const upstream = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers,
     body: JSON.stringify({
       model,
       temperature: 0.1,
+      max_tokens: 4096,
       messages: [
         {
           role: 'user',
@@ -314,14 +347,18 @@ async function recognizeWithOpenAI(
 
   if (!upstream.ok) {
     const detail = await upstream.text().catch(() => upstream.statusText);
-    throw new Error(`OpenAI upstream error (${upstream.status}): ${detail}`);
+    throw new Error(`${providerKind} upstream error (${upstream.status}): ${detail}`);
   }
 
   const payload = (await upstream.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: unknown; reasoning?: unknown } }>;
   };
-  const rawText = payload.choices?.[0]?.message?.content ?? '';
-  return normalizeVisionPayload(rawText, `server-proxy:openai:${model}`);
+  const msg = payload.choices?.[0]?.message;
+  let rawText = extractOpenAIMessageText(msg?.content);
+  if (!rawText.trim() && typeof msg?.reasoning === 'string' && msg.reasoning.includes('{')) {
+    rawText = msg.reasoning;
+  }
+  return normalizeVisionPayload(rawText, `server-proxy:${providerKind}:${model}`);
 }
 
 const app = express();
@@ -332,28 +369,37 @@ app.use(express.json({ limit: '8mb' }));
 app.get('/health', (_req: Request, res: Response) => {
   const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
   const hasOpenAI = Boolean(process.env.OPENAI_API_KEY?.trim());
-  const provider = hasGemini ? 'gemini' : hasOpenAI ? 'openai' : 'none';
+  const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY?.trim());
+  const provider = hasGemini
+    ? 'gemini'
+    : hasOpenRouter
+      ? 'openrouter'
+      : hasOpenAI
+        ? 'openai'
+        : 'none';
 
   res.status(200).json({
     status: 'ok',
     version: APP_VERSION,
-    aiVisionConfigured: hasGemini || hasOpenAI,
+    aiVisionConfigured: hasGemini || hasOpenAI || hasOpenRouter,
     provider,
     providers: {
       gemini: hasGemini,
       openai: hasOpenAI,
+      openrouter: hasOpenRouter,
     },
   });
 });
 
 app.post('/api/recognize', async (req: Request, res: Response) => {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const openrouterKey = process.env.OPENROUTER_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
 
-  if (!geminiKey && !openaiKey) {
+  if (!geminiKey && !openrouterKey && !openaiKey) {
     res.status(501).json({
       error:
-        'Chưa cấu hình GEMINI_API_KEY hoặc OPENAI_API_KEY trên máy chủ. Vui lòng dùng chế độ Offline CV + Tesseract.js hoặc nhập API key trong Cài đặt. / Server AI Vision key is not configured (missing GEMINI_API_KEY or OPENAI_API_KEY). Use Offline CV + Tesseract.js mode or configure a client key in Settings.',
+        'Chưa cấu hình GEMINI_API_KEY, OPENROUTER_API_KEY hoặc OPENAI_API_KEY trên máy chủ. Vui lòng dùng chế độ Offline OCR hoặc nhập API key trong Cài đặt. / Server AI Vision key is not configured (missing GEMINI_API_KEY, OPENROUTER_API_KEY, or OPENAI_API_KEY). Use Offline OCR mode or configure a client key in Settings.',
     });
     return;
   }
@@ -381,7 +427,23 @@ app.post('/api/recognize', async (req: Request, res: Response) => {
   try {
     const result = geminiKey
       ? await recognizeWithGemini(geminiKey, clean.base64, clean.mimeType, prompt, requestedModel)
-      : await recognizeWithOpenAI(openaiKey!, clean.base64, clean.mimeType, prompt, requestedModel);
+      : openrouterKey
+        ? await recognizeWithOpenAI(
+            openrouterKey,
+            clean.base64,
+            clean.mimeType,
+            prompt,
+            requestedModel,
+            'openrouter',
+          )
+        : await recognizeWithOpenAI(
+            openaiKey!,
+            clean.base64,
+            clean.mimeType,
+            prompt,
+            requestedModel,
+            'openai',
+          );
     res.status(200).json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown AI recognition error';

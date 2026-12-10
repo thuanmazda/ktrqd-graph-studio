@@ -5,6 +5,7 @@ import {
   Download,
   Eraser,
   HelpCircle,
+  KeyRound,
   Languages,
   Moon,
   MousePointer2,
@@ -59,6 +60,13 @@ export function Header({
   const future = useGraphStore((s) => s.future)
   const toolMode = useGraphStore((s) => s.toolMode)
   const theme = useGraphStore((s) => s.theme)
+  const visionConfig = useGraphStore((s) => s.visionConfig)
+
+  const hasAiKey =
+    visionConfig.mode !== "offline" &&
+    (visionConfig.mode === "server-proxy" ||
+      visionConfig.mode === "ollama" ||
+      Boolean(visionConfig.apiKey.trim()))
 
   const loadPreset = useGraphStore((s) => s.loadPreset)
   const undo = useGraphStore((s) => s.undo)
@@ -322,6 +330,33 @@ export function Header({
             </TooltipTrigger>
             <TooltipContent>
               {theme === "dark" ? t.app.lightTheme : t.app.darkTheme}
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={hasAiKey ? "secondary" : "outline"}
+                size="sm"
+                onClick={onOpenSettings}
+                aria-label="AI API Key"
+                className="relative gap-1.5 px-2.5"
+              >
+                <KeyRound className="size-3.5" />
+                <span className="hidden xl:inline">AI Key</span>
+                {hasAiKey && (
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {language === "vi"
+                ? hasAiKey
+                  ? `AI API Key (${visionConfig.mode})`
+                  : "Thêm AI API Key (OpenRouter / OpenAI / Gemini)"
+                : hasAiKey
+                  ? `AI API Key (${visionConfig.mode})`
+                  : "Add AI API Key (OpenRouter / OpenAI / Gemini)"}
             </TooltipContent>
           </Tooltip>
 

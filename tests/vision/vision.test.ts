@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   bradleyAdaptiveThreshold,
   classifyFreehandStroke,
   contrastStretch,
   detectGraphFromBinary,
+  maskApiKey,
   morphologicalClose,
   parseAiVisionJson,
+  recognizeGraphWithAI,
   rgbaToGrayscale,
+  testAiProviderConnection,
 } from '@/vision';
 
 function drawCircleRing(
@@ -340,5 +343,131 @@ describe('aiVisionRecognizer: parseAiVisionJson', () => {
     expect(res.edges).toHaveLength(1);
     expect(res.edges[0]).toMatchObject({ from: 'S', to: 'S_2', weight: 1, directed: false });
     expect(res.warnings.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('strips <think> reasoning blocks and preserves antiparallel directed edges', () => {
+    const rawWithThink = [
+      '<think>Inspecting curved arrows between 1 and 2, and between 4 and 5.</think>',
+      '```json',
+      JSON.stringify({
+        directed: true,
+        nodes: [
+          { id: '1', label: '1', x: 100, y: 500 },
+          { id: '2', label: '2', x: 350, y: 150 },
+        ],
+        edges: [
+          { from: '1', to: '2', weight: 2, directed: true },
+          { from: '2', to: '1', weight: 1, directed: true },
+        ],
+        warnings: [],
+      }),
+      '```',
+    ].join('\n');
+
+    const res = parseAiVisionJson(rawWithThink);
+    expect(res.directed).toBe(true);
+    expect(res.nodes).toHaveLength(2);
+    expect(res.edges).toHaveLength(2);
+    expect(res.edges[0]).toMatchObject({ from: '1', to: '2', weight: 2, directed: true });
+    expect(res.edges[1]).toMatchObject({ from: '2', to: '1', weight: 1, directed: true });
+  });
+});
+
+describe('OpenRouter & API Key helpers', () => {
+  it('masks API keys safely without exposing the middle secret', () => {
+    expect(maskApiKey('')).toBe('');
+    expect(maskApiKey('short')).toBe('••••');
+    expect(maskApiKey('sk-or-v1-abcdefghijklmnopqrstuvwxyz1234')).toBe('sk-or-••••1234');
+  });
+
+  it('sends OpenRouter headers, max_tokens and parses array-part content', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      directed: true,
+                      nodes: [
+                        { id: '1', label: '1', x: 120, y: 500 },
+                        { id: '2', label: '2', x: 820, y: 500 },
+                      ],
+                      edges: [{ from: '1', to: '2', weight: 5, directed: true }],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    try {
+      const res = await recognizeGraphWithAI(
+        'data:image/png;base64,AAAA',
+        'image/png',
+        {
+          mode: 'openrouter',
+          apiKey: 'sk-or-v1-test-token-0000',
+          baseUrl: 'https://openrouter.ai/api/v1',
+          model: 'nvidia/nemotron-3.5-super-vl:free',
+        },
+        true,
+      );
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      expect(headers.Authorization).toBe('Bearer sk-or-v1-test-token-0000');
+      expect(headers['X-Title']).toBe('KTRQD Graph Studio');
+      const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number; model?: string };
+      expect(body.model).toBe('nvidia/nemotron-3.5-super-vl:free');
+      expect(body.max_tokens).toBe(4096);
+      expect(res.engineUsed).toBe('openrouter:nvidia/nemotron-3.5-super-vl:free');
+      expect(res.edges[0]).toMatchObject({ from: '1', to: '2', weight: 5 });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('validates OpenRouter API key via /auth/key on testAiProviderConnection', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { label: 'demo', is_free_tier: true } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }));
+
+    try {
+      const okRes = await testAiProviderConnection({
+        mode: 'openrouter',
+        apiKey: 'sk-or-v1-valid',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+      });
+      expect(okRes.ok).toBe(true);
+      expect(okRes.detail).toContain('OpenRouter');
+
+      const badRes = await testAiProviderConnection({
+        mode: 'openrouter',
+        apiKey: 'sk-or-v1-invalid',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+      });
+      expect(badRes.ok).toBe(false);
+      expect(badRes.detail).toContain('401');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

@@ -1,9 +1,27 @@
 import { useEffect, useState } from "react"
-import { Activity, CheckCircle2, RotateCcw, Server, ShieldCheck } from "lucide-react"
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  RotateCcw,
+  Server,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react"
 import { toast } from "sonner"
 import { useI18n } from "@/i18n/useI18n"
 import { useGraphStore } from "@/store/useGraphStore"
-import type { VisionProviderConfig, VisionProviderMode } from "@/vision/types"
+import { testAiProviderConnection } from "@/vision"
+import {
+  DEFAULT_BASE_URL_BY_MODE,
+  DEFAULT_MODEL_BY_MODE,
+  type VisionProviderConfig,
+  type VisionProviderMode,
+} from "@/vision/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,21 +53,13 @@ export interface SettingsDialogProps {
 interface HealthCheckState {
   status: "idle" | "checking" | "healthy" | "unreachable"
   serverAiConfigured: boolean
-  providers?: { gemini?: boolean; openai?: boolean; ollama?: boolean }
+  providers?: { gemini?: boolean; openai?: boolean; openrouter?: boolean; ollama?: boolean }
   message?: string
 }
 
-const DEFAULT_MODEL_BY_MODE: Record<VisionProviderMode, string> = {
-  offline: "tesseract-eng",
-  "server-proxy": "gemini-2.5-flash",
-  gemini: "gemini-2.5-flash",
-  openai: "gpt-4o-mini",
-  ollama: "llama3.2-vision",
-}
-
-const DEFAULT_BASE_URL_BY_MODE: Partial<Record<VisionProviderMode, string>> = {
-  openai: "https://api.openai.com/v1",
-  ollama: "http://localhost:11434",
+interface ApiTestState {
+  status: "idle" | "testing" | "ok" | "error"
+  detail?: string
 }
 
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
@@ -61,6 +71,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const resetSettings = useGraphStore((s) => s.resetSettings)
 
   const [draft, setDraft] = useState<VisionProviderConfig>(visionConfig)
+  const [showKey, setShowKey] = useState(false)
+  const [apiTest, setApiTest] = useState<ApiTestState>({ status: "idle" })
   const [health, setHealth] = useState<HealthCheckState>({
     status: "idle",
     serverAiConfigured: false,
@@ -69,6 +81,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   useEffect(() => {
     if (open) {
       setDraft(visionConfig)
+      setShowKey(false)
+      setApiTest({ status: "idle" })
       void checkServerHealth()
     }
   }, [open, visionConfig])
@@ -120,16 +134,31 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   }
 
   function handleModeChange(mode: VisionProviderMode) {
-    setDraft((prev) => ({
-      ...prev,
-      mode,
-      model:
-        prev.model && prev.model !== DEFAULT_MODEL_BY_MODE[prev.mode]
-          ? prev.model
-          : DEFAULT_MODEL_BY_MODE[mode],
-      baseUrl:
-        prev.baseUrl || DEFAULT_BASE_URL_BY_MODE[mode] || "",
-    }))
+    setApiTest({ status: "idle" })
+    setDraft((prev) => {
+      const shouldResetModel =
+        !prev.model.trim() || prev.model === DEFAULT_MODEL_BY_MODE[prev.mode]
+      const prevDefaultBase = DEFAULT_BASE_URL_BY_MODE[prev.mode] ?? ""
+      const shouldResetBase =
+        !prev.baseUrl.trim() || prev.baseUrl.trim() === prevDefaultBase
+      return {
+        ...prev,
+        mode,
+        model: shouldResetModel ? DEFAULT_MODEL_BY_MODE[mode] : prev.model,
+        baseUrl: shouldResetBase
+          ? DEFAULT_BASE_URL_BY_MODE[mode] ?? ""
+          : prev.baseUrl,
+      }
+    })
+  }
+
+  async function handleTestApiKey() {
+    setApiTest({ status: "testing" })
+    const res = await testAiProviderConnection(draft)
+    setApiTest({
+      status: res.ok ? "ok" : "error",
+      detail: res.detail,
+    })
   }
 
   function handleSave() {
@@ -147,13 +176,20 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     resetSettings()
     const fresh = useGraphStore.getState().visionConfig
     setDraft(fresh)
+    setApiTest({ status: "idle" })
     toast.info(
       language === "vi" ? "Đã khôi phục cài đặt mặc định" : "Settings reset to defaults"
     )
   }
 
-  const needsApiKey = draft.mode === "gemini" || draft.mode === "openai"
-  const needsBaseUrl = draft.mode === "openai" || draft.mode === "ollama"
+  const needsApiKey =
+    draft.mode === "openrouter" ||
+    draft.mode === "gemini" ||
+    draft.mode === "openai"
+  const needsBaseUrl =
+    draft.mode === "openrouter" ||
+    draft.mode === "openai" ||
+    draft.mode === "ollama"
   const needsModel = draft.mode !== "offline"
 
   return (
@@ -179,15 +215,18 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 <SelectItem value="offline">
                   {t.settings.providerOffline} (Default)
                 </SelectItem>
-                <SelectItem value="server-proxy">
-                  {language === "vi"
-                    ? "Server Proxy (Render Backend AI)"
-                    : "Server Proxy (Render Backend AI)"}
+                <SelectItem value="openrouter">
+                  {t.settings.providerOpenRouter}
                 </SelectItem>
                 <SelectItem value="gemini">{t.settings.providerGemini}</SelectItem>
                 <SelectItem value="openai">{t.settings.providerOpenAI}</SelectItem>
                 <SelectItem value="ollama">
                   {language === "vi" ? "Ollama (Local Vision)" : "Ollama (Local Vision)"}
+                </SelectItem>
+                <SelectItem value="server-proxy">
+                  {language === "vi"
+                    ? "Server Proxy (Render Backend AI)"
+                    : "Server Proxy (Render Backend AI)"}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -196,23 +235,58 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           {/* API Key / Base URL / Model */}
           {needsApiKey && (
             <div className="grid gap-2">
-              <Label htmlFor="vision-api-key">
-                {draft.mode === "gemini"
-                  ? t.settings.geminiKey
-                  : t.settings.openaiKey}
-              </Label>
-              <Input
-                id="vision-api-key"
-                type="password"
-                autoComplete="off"
-                placeholder={
-                  draft.mode === "gemini" ? "AIza..." : "sk-..."
-                }
-                value={draft.apiKey}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, apiKey: e.target.value }))
-                }
-              />
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="vision-api-key">
+                  {draft.mode === "openrouter"
+                    ? t.settings.openrouterKey
+                    : draft.mode === "gemini"
+                      ? t.settings.geminiKey
+                      : t.settings.openaiKey}
+                </Label>
+                {draft.apiKey && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      setDraft((prev) => ({ ...prev, apiKey: "" }))
+                      setApiTest({ status: "idle" })
+                    }}
+                    className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                  >
+                    <Trash2 className="size-3" />
+                    {t.settings.clearKey}
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  id="vision-api-key"
+                  type={showKey ? "text" : "password"}
+                  autoComplete="off"
+                  placeholder={
+                    draft.mode === "openrouter"
+                      ? "sk-or-v1-..."
+                      : draft.mode === "gemini"
+                        ? "AIza..."
+                        : "sk-..."
+                  }
+                  value={draft.apiKey}
+                  onChange={(e) => {
+                    setApiTest({ status: "idle" })
+                    setDraft((prev) => ({ ...prev, apiKey: e.target.value }))
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? "Hide API key" : "Show API key"}
+                >
+                  {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </Button>
+              </div>
             </div>
           )}
 
@@ -221,23 +295,40 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               <Label htmlFor="vision-base-url">
                 {draft.mode === "ollama"
                   ? "Ollama Base URL"
-                  : t.settings.openaiBaseUrl}
+                  : t.settings.baseUrlLabel}
               </Label>
               <Input
                 id="vision-base-url"
                 type="url"
                 placeholder={DEFAULT_BASE_URL_BY_MODE[draft.mode] ?? ""}
                 value={draft.baseUrl}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setApiTest({ status: "idle" })
                   setDraft((prev) => ({ ...prev, baseUrl: e.target.value }))
-                }
+                }}
               />
             </div>
           )}
 
           {needsModel && (
             <div className="grid gap-2">
-              <Label htmlFor="vision-model">{t.settings.visionModel}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="vision-model">{t.settings.visionModel}</Label>
+                {draft.mode === "openrouter" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        model: "nvidia/nemotron-3.5-super-vl:free",
+                      }))
+                    }
+                    className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    nvidia/nemotron-3.5-super-vl:free
+                  </button>
+                )}
+              </div>
               <Input
                 id="vision-model"
                 placeholder={DEFAULT_MODEL_BY_MODE[draft.mode]}
@@ -246,6 +337,55 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   setDraft((prev) => ({ ...prev, model: e.target.value }))
                 }
               />
+            </div>
+          )}
+
+          {draft.mode !== "offline" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                {apiTest.status === "ok" ? (
+                  <>
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                    <span className="truncate font-medium text-emerald-700 dark:text-emerald-400">
+                      {t.settings.apiKeyValid}
+                      {apiTest.detail ? ` (${apiTest.detail})` : ""}
+                    </span>
+                  </>
+                ) : apiTest.status === "error" ? (
+                  <>
+                    <AlertTriangle className="size-4 shrink-0 text-destructive" />
+                    <span className="truncate font-medium text-destructive">
+                      {apiTest.detail || t.settings.apiKeyInvalid}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="text-muted-foreground">
+                      {language === "vi"
+                        ? "Kiểm tra kết nối trước khi lưu"
+                        : "Verify key connectivity before saving"}
+                    </span>
+                  </>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={apiTest.status === "testing"}
+                onClick={() => void handleTestApiKey()}
+                className="shrink-0 gap-1.5"
+              >
+                {apiTest.status === "testing" ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Activity className="size-3" />
+                )}
+                {apiTest.status === "testing"
+                  ? t.settings.testingApiKey
+                  : t.settings.testApiKey}
+              </Button>
             </div>
           )}
 

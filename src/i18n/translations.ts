@@ -207,13 +207,21 @@ export interface TranslationDictionary {
     description: string;
     visionProvider: string;
     providerAuto: string;
+    providerOpenRouter: string;
     providerGemini: string;
     providerOpenAI: string;
     providerOffline: string;
+    openrouterKey: string;
     geminiKey: string;
     openaiKey: string;
     openaiBaseUrl: string;
+    baseUrlLabel: string;
     visionModel: string;
+    testApiKey: string;
+    testingApiKey: string;
+    apiKeyValid: string;
+    apiKeyInvalid: string;
+    clearKey: string;
     serverStatus: string;
     offlineOcrStatus: string;
     offlineOcrReady: string;
@@ -412,8 +420,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeLabel: 'Chế độ nhận diện',
       modeOffline: 'OCR Offline (Tesseract.js + OpenCV)',
       modeOfflineDesc: 'Chạy hoàn toàn trên máy, không cần Internet hay API key.',
-      modeAi: 'AI Vision (Gemini / OpenAI)',
-      modeAiDesc: 'Độ chính xác cao cho chữ viết tay và mũi tên phức tạp.',
+      modeAi: 'AI Vision (API Key)',
+      modeAiDesc: 'Hỗ trợ OpenRouter, OpenAI-compatible & Gemini; độ chính xác cao cho chữ viết tay và mũi tên cong.',
       preprocessing: 'Tiền xử lý ảnh',
       binarizeThreshold: 'Ngưỡng nhị phân hóa',
       detecting: 'Đang phân tích hình ảnh...',
@@ -452,16 +460,24 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     settings: {
       title: 'Cài đặt hệ thống & API',
-      description: 'Cấu hình khóa API cho chế độ AI Vision (tùy chọn) và kiểm tra OCR Offline.',
+      description: 'Cấu hình khóa API cho chế độ AI Vision (OpenRouter / OpenAI-compatible / Gemini) và kiểm tra OCR Offline.',
       visionProvider: 'Nhà cung cấp AI Vision',
       providerAuto: 'Tự động (Ưu tiên Key có sẵn)',
+      providerOpenRouter: 'OpenRouter (OpenAI-Compatible)',
       providerGemini: 'Google Gemini',
       providerOpenAI: 'OpenAI / Tương thích',
       providerOffline: 'Chỉ dùng Offline OCR',
+      openrouterKey: 'OpenRouter API Key',
       geminiKey: 'Gemini API Key',
       openaiKey: 'OpenAI API Key',
       openaiBaseUrl: 'OpenAI Base URL (tùy chọn)',
+      baseUrlLabel: 'Base URL (tương thích OpenAI)',
       visionModel: 'Model Vision',
+      testApiKey: 'Kiểm tra API Key',
+      testingApiKey: 'Đang kiểm tra...',
+      apiKeyValid: 'Kết nối API Key hợp lệ',
+      apiKeyInvalid: 'API Key không hợp lệ hoặc lỗi kết nối',
+      clearKey: 'Xóa key',
       serverStatus: 'Trạng thái Backend',
       offlineOcrStatus: 'Bộ OCR Offline',
       offlineOcrReady: 'Đã sẵn sàng (/ocr/eng.traineddata.gz)',
@@ -470,7 +486,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       testHealth: 'Kiểm tra kết nối',
       healthy: 'Đang hoạt động',
       unreachable: 'Không kết nối được server (vẫn chạy tốt ở chế độ client)',
-      keyStoredLocally: 'Khóa API được lưu cục bộ trên trình duyệt và chỉ gửi tới backend khi dùng AI Vision.',
+      keyStoredLocally: 'Khóa API được lưu cục bộ trên trình duyệt (localStorage) và gửi trực tiếp tới nhà cung cấp AI đã chọn khi nhận diện ảnh.',
     },
     export: {
       title: 'Xuất báo cáo & Hình ảnh',
@@ -658,8 +674,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeLabel: 'Recognition Mode',
       modeOffline: 'Offline OCR (Tesseract.js + Canvas CV)',
       modeOfflineDesc: 'Runs 100% locally in browser, no internet or API key needed.',
-      modeAi: 'AI Vision (Gemini / OpenAI)',
-      modeAiDesc: 'High accuracy on messy handwriting, arrows, and parallel edges.',
+      modeAi: 'AI Vision (API Key)',
+      modeAiDesc: 'Supports OpenRouter, OpenAI-compatible & Gemini for messy handwriting and curved arrows.',
       preprocessing: 'Image Preprocessing',
       binarizeThreshold: 'Binarization Threshold',
       detecting: 'Analyzing graph image...',
@@ -698,16 +714,24 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     settings: {
       title: 'System & API Settings',
-      description: 'Configure optional AI Vision API keys and check offline OCR availability.',
+      description: 'Configure optional AI Vision API keys (OpenRouter / OpenAI-compatible / Gemini) and check offline OCR availability.',
       visionProvider: 'AI Vision Provider',
       providerAuto: 'Auto (Use Available Key)',
+      providerOpenRouter: 'OpenRouter (OpenAI-Compatible)',
       providerGemini: 'Google Gemini',
       providerOpenAI: 'OpenAI / Compatible',
       providerOffline: 'Offline OCR Only',
+      openrouterKey: 'OpenRouter API Key',
       geminiKey: 'Gemini API Key',
       openaiKey: 'OpenAI API Key',
       openaiBaseUrl: 'OpenAI Base URL (optional)',
+      baseUrlLabel: 'Base URL (OpenAI-compatible)',
       visionModel: 'Vision Model',
+      testApiKey: 'Test API Key',
+      testingApiKey: 'Testing...',
+      apiKeyValid: 'API Key valid',
+      apiKeyInvalid: 'Invalid API Key or connection error',
+      clearKey: 'Clear key',
       serverStatus: 'Backend Status',
       offlineOcrStatus: 'Offline OCR Engine',
       offlineOcrReady: 'Ready (/ocr/eng.traineddata.gz)',
@@ -716,7 +740,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       testHealth: 'Test Connection',
       healthy: 'Connected',
       unreachable: 'Server unreachable (client-side algorithms & offline OCR still work)',
-      keyStoredLocally: 'API keys are stored locally and only sent to your backend when AI Vision is used.',
+      keyStoredLocally: 'API keys are stored locally in your browser (localStorage) and sent directly to your selected AI provider during image recognition.',
     },
     export: {
       title: 'Export Report & Graphics',

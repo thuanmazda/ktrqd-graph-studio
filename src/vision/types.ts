@@ -1,6 +1,7 @@
 export type VisionProviderMode =
   | 'offline'
   | 'server-proxy'
+  | 'openrouter'
   | 'gemini'
   | 'openai'
   | 'ollama';
@@ -82,3 +83,25 @@ export const DEFAULT_VISION_CONFIG: VisionProviderConfig = {
   baseUrl: '',
   model: 'gemini-2.5-flash',
 };
+
+export const DEFAULT_MODEL_BY_MODE: Record<VisionProviderMode, string> = {
+  offline: 'tesseract-eng',
+  'server-proxy': 'gemini-2.5-flash',
+  openrouter: 'nvidia/nemotron-3.5-super-vl:free',
+  gemini: 'gemini-2.5-flash',
+  openai: 'gpt-4o-mini',
+  ollama: 'llama3.2-vision',
+};
+
+export const DEFAULT_BASE_URL_BY_MODE: Partial<Record<VisionProviderMode, string>> = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  openai: 'https://api.openai.com/v1',
+  ollama: 'http://localhost:11434/v1',
+};
+
+export function maskApiKey(apiKey: string): string {
+  const trimmed = apiKey.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= 10) return '••••';
+  return `${trimmed.slice(0, 6)}••••${trimmed.slice(-4)}`;
+}

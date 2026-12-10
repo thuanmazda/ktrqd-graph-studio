@@ -24,9 +24,12 @@ import { useI18n } from '@/i18n/useI18n';
 import { cn } from '@/lib/utils';
 import { useGraphStore } from '@/store/useGraphStore';
 import {
+  DEFAULT_BASE_URL_BY_MODE,
+  DEFAULT_MODEL_BY_MODE,
   DEFAULT_PREPROCESS_OPTIONS,
   extractImageDataFromElement,
   generateSampleHandDrawnGraphDataUrl,
+  maskApiKey,
   preprocessImageToBinary,
   recognizeGraphOffline,
   recognizeGraphWithAI,
@@ -35,6 +38,8 @@ import {
   type RecognitionResult,
   type RecognizedEdge,
   type RecognizedNode,
+  type VisionProviderConfig,
+  type VisionProviderMode,
 } from '@/vision';
 import { computeEdgeGeometries } from '@/components/canvas/edgeGeometry';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -89,6 +94,7 @@ export function ImageRecognitionDialog({
   const isVi = language === 'vi';
 
   const visionConfig = useGraphStore((s) => s.visionConfig);
+  const setVisionConfig = useGraphStore((s) => s.setVisionConfig);
   const setGraph = useGraphStore((s) => s.setGraph);
   const setTraceImage = useGraphStore((s) => s.setTraceImage);
 
@@ -109,6 +115,8 @@ export function ImageRecognitionDialog({
 
   // Step 2: Recognition config & progress
   const [engineTab, setEngineTab] = useState<EngineTab>('offline');
+  const [showQuickKeyForm, setShowQuickKeyForm] = useState(false);
+  const [quickDraft, setQuickDraft] = useState<VisionProviderConfig>(visionConfig);
   const [prepOpts, setPrepOpts] = useState<PreprocessOptions>({
     ...DEFAULT_PREPROCESS_OPTIONS,
   });
@@ -323,6 +331,14 @@ export function ImageRecognitionDialog({
     }
     return Boolean(visionConfig.apiKey.trim());
   }, [visionConfig]);
+
+  useEffect(() => {
+    if (open) {
+      setQuickDraft(visionConfig);
+      setEngineTab(aiConfigured ? 'ai' : 'offline');
+      setShowQuickKeyForm(false);
+    }
+  }, [open, aiConfigured, visionConfig]);
 
   const applyRecognitionResult = useCallback(
     (res: RecognitionResult) => {
@@ -966,18 +982,150 @@ export function ImageRecognitionDialog({
                         {t.settings.visionProvider}:
                       </span>
                       <Badge variant={aiConfigured ? 'default' : 'secondary'}>
-                        {visionConfig.mode}
+                        {visionConfig.mode === 'openrouter'
+                          ? t.settings.providerOpenRouter
+                          : visionConfig.mode}
                       </Badge>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-muted-foreground">
                         {t.settings.visionModel}:
                       </span>
-                      <span className="font-mono">{visionConfig.model || '—'}</span>
+                      <span className="truncate font-mono">{visionConfig.model || '—'}</span>
+                    </div>
+                    {visionConfig.apiKey.trim() && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">API Key:</span>
+                        <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                          {maskApiKey(visionConfig.apiKey)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setShowQuickKeyForm((v) => !v)}
+                        className="w-full justify-center gap-1.5"
+                      >
+                        <Settings className="size-3.5" />
+                        <span>
+                          {isVi
+                            ? showQuickKeyForm
+                              ? 'Ẩn cấu hình API Key nhanh'
+                              : 'Cấu hình / Đổi API Key nhanh'
+                            : showQuickKeyForm
+                              ? 'Hide Quick API Key Setup'
+                              : 'Quick Configure / Change API Key'}
+                        </span>
+                      </Button>
                     </div>
                   </div>
 
-                  {!aiConfigured && (
+                  {showQuickKeyForm && (
+                    <div className="space-y-2.5 rounded-lg border bg-background p-3 text-xs">
+                      <div className="grid gap-1">
+                        <Label className="text-[11px]">{t.settings.visionProvider}</Label>
+                        <select
+                          aria-label={t.settings.visionProvider}
+                          value={quickDraft.mode}
+                          onChange={(e) => {
+                            const mode = e.target.value as VisionProviderMode;
+                            setQuickDraft((prev) => ({
+                              ...prev,
+                              mode,
+                              model: DEFAULT_MODEL_BY_MODE[mode],
+                              baseUrl: DEFAULT_BASE_URL_BY_MODE[mode] ?? '',
+                            }));
+                          }}
+                          className="h-8 rounded-md border bg-background px-2 text-xs"
+                        >
+                          <option value="openrouter">{t.settings.providerOpenRouter}</option>
+                          <option value="openai">{t.settings.providerOpenAI}</option>
+                          <option value="gemini">{t.settings.providerGemini}</option>
+                          <option value="ollama">Ollama (Local Vision)</option>
+                          <option value="server-proxy">Server Proxy</option>
+                        </select>
+                      </div>
+
+                      {(quickDraft.mode === 'openrouter' ||
+                        quickDraft.mode === 'openai' ||
+                        quickDraft.mode === 'gemini') && (
+                        <div className="grid gap-1">
+                          <Label className="text-[11px]">API Key</Label>
+                          <Input
+                            type="password"
+                            autoComplete="off"
+                            className="h-8 text-xs"
+                            placeholder={
+                              quickDraft.mode === 'openrouter'
+                                ? 'sk-or-v1-...'
+                                : quickDraft.mode === 'gemini'
+                                  ? 'AIza...'
+                                  : 'sk-...'
+                            }
+                            value={quickDraft.apiKey}
+                            onChange={(e) =>
+                              setQuickDraft((prev) => ({ ...prev, apiKey: e.target.value }))
+                            }
+                          />
+                        </div>
+                      )}
+
+                      {(quickDraft.mode === 'openrouter' ||
+                        quickDraft.mode === 'openai' ||
+                        quickDraft.mode === 'ollama') && (
+                        <div className="grid gap-1">
+                          <Label className="text-[11px]">Base URL</Label>
+                          <Input
+                            type="url"
+                            className="h-8 text-xs"
+                            placeholder={DEFAULT_BASE_URL_BY_MODE[quickDraft.mode] ?? ''}
+                            value={quickDraft.baseUrl}
+                            onChange={(e) =>
+                              setQuickDraft((prev) => ({ ...prev, baseUrl: e.target.value }))
+                            }
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid gap-1">
+                        <Label className="text-[11px]">{t.settings.visionModel}</Label>
+                        <Input
+                          className="h-8 text-xs"
+                          placeholder={DEFAULT_MODEL_BY_MODE[quickDraft.mode]}
+                          value={quickDraft.model}
+                          onChange={(e) =>
+                            setQuickDraft((prev) => ({ ...prev, model: e.target.value }))
+                          }
+                        />
+                      </div>
+
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          size="xs"
+                          onClick={() => {
+                            setVisionConfig({
+                              ...quickDraft,
+                              apiKey: quickDraft.apiKey.trim(),
+                              baseUrl: quickDraft.baseUrl.trim(),
+                              model:
+                                quickDraft.model.trim() ||
+                                DEFAULT_MODEL_BY_MODE[quickDraft.mode],
+                            });
+                            setShowQuickKeyForm(false);
+                            toast.success(t.settings.saved);
+                          }}
+                        >
+                          {t.settings.save}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!aiConfigured && !showQuickKeyForm && (
                     <Alert>
                       <AlertTriangle className="size-4 text-amber-500" />
                       <AlertTitle className="text-xs">
