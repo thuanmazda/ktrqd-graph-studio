@@ -136,8 +136,9 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   function handleModeChange(mode: VisionProviderMode) {
     setApiTest({ status: "idle" })
     setDraft((prev) => {
+      const knownDefaults = new Set(Object.values(DEFAULT_MODEL_BY_MODE))
       const shouldResetModel =
-        !prev.model.trim() || prev.model === DEFAULT_MODEL_BY_MODE[prev.mode]
+        !prev.model.trim() || knownDefaults.has(prev.model.trim())
       const prevDefaultBase = DEFAULT_BASE_URL_BY_MODE[prev.mode] ?? ""
       const shouldResetBase =
         !prev.baseUrl.trim() || prev.baseUrl.trim() === prevDefaultBase

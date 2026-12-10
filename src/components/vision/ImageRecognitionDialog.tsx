@@ -85,6 +85,35 @@ function getMimeFromDataUrl(dataUrl: string): string {
   return m?.[1] ?? 'image/png';
 }
 
+async function normalizeImageForAiVision(
+  srcDataUrl: string,
+  mimeType: 'image/png' | 'image/jpeg' = 'image/png',
+): Promise<{ dataUrl: string; mimeType: string }> {
+  const img = await loadImageElement(srcDataUrl);
+  const srcW = img.naturalWidth || img.width || 760;
+  const srcH = img.naturalHeight || img.height || 460;
+  const scale = Math.min(1, 1600 / Math.max(1, srcW, srcH));
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return { dataUrl: srcDataUrl, mimeType: getMimeFromDataUrl(srcDataUrl) };
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const dataUrl =
+    mimeType === 'image/jpeg'
+      ? canvas.toDataURL('image/jpeg', 0.95)
+      : canvas.toDataURL('image/png');
+  return { dataUrl, mimeType };
+}
+
 export function ImageRecognitionDialog({
   open,
   onOpenChange,
@@ -397,12 +426,32 @@ export function ImageRecognitionDialog({
         setProgressLabel(
           isVi ? 'Đang gửi ảnh tới AI Vision...' : 'Sending image to AI Vision...',
         );
-        const result = await recognizeGraphWithAI(
-          imageDataUrl,
-          getMimeFromDataUrl(imageDataUrl),
-          visionConfig,
-          directedOpt,
-        );
+        const normalizedPng = await normalizeImageForAiVision(imageDataUrl, 'image/png');
+        let result: RecognitionResult;
+        try {
+          result = await recognizeGraphWithAI(
+            normalizedPng.dataUrl,
+            normalizedPng.mimeType,
+            visionConfig,
+            directedOpt,
+          );
+        } catch (aiErr) {
+          const errMsg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+          if (/422|media could not be screened/i.test(errMsg)) {
+            const normalizedJpeg = await normalizeImageForAiVision(
+              imageDataUrl,
+              'image/jpeg',
+            );
+            result = await recognizeGraphWithAI(
+              normalizedJpeg.dataUrl,
+              normalizedJpeg.mimeType,
+              visionConfig,
+              directedOpt,
+            );
+          } else {
+            throw aiErr;
+          }
+        }
         setProgressValue(100);
         applyRecognitionResult(result);
       }
