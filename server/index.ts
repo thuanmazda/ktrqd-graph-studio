@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 3000);
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.1.2';
 
 interface NormalizedNode {
   id: string;
@@ -329,7 +329,7 @@ async function recognizeWithOpenAI(
     body: JSON.stringify({
       model,
       temperature: 0.1,
-      max_tokens: 4096,
+      max_tokens: isOpenRouter || baseUrl.includes('openrouter.ai') ? 16384 : 4096,
       messages: [
         {
           role: 'user',

@@ -429,7 +429,7 @@ describe('OpenRouter & API Key helpers', () => {
       expect(headers['X-Title']).toBe('KTRQD Graph Studio');
       const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number; model?: string };
       expect(body.model).toBe('nvidia/nemotron-3.5-super-vl:free');
-      expect(body.max_tokens).toBe(4096);
+      expect(body.max_tokens).toBe(16384);
       expect(res.engineUsed).toBe('openrouter:nvidia/nemotron-3.5-super-vl:free');
       expect(res.edges[0]).toMatchObject({ from: '1', to: '2', weight: 5 });
     } finally {

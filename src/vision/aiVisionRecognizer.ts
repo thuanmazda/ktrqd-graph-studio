@@ -410,13 +410,16 @@ export async function recognizeGraphWithAI(
       headers['X-Title'] = 'KTRQD Graph Studio';
     }
 
+    const maxTokens =
+      isOpenRouter || base.includes('openrouter.ai') ? 16384 : 4096;
+
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        max_tokens: 4096,
+        max_tokens: maxTokens,
         messages: [
           {
             role: 'user',
@@ -441,16 +444,23 @@ export async function recognizeGraphWithAI(
 
     const json = (await res.json()) as {
       choices?: Array<{
+        finish_reason?: string;
         message?: {
           content?: unknown;
           reasoning?: unknown;
         };
       }>;
     };
-    const msg = json.choices?.[0]?.message;
+    const choice = json.choices?.[0];
+    const msg = choice?.message;
     let rawText = extractOpenAIMessageText(msg?.content);
     if (!rawText.trim() && typeof msg?.reasoning === 'string' && msg.reasoning.includes('{')) {
       rawText = msg.reasoning;
+    }
+    if (!rawText.trim() && choice?.finish_reason === 'length') {
+      throw new Error(
+        'AI model reached max_tokens limit during reasoning before returning JSON. Please retry or choose a faster model.',
+      );
     }
     const parsed = parseAiVisionJson(rawText);
     parsed.engineUsed = `${config.mode}:${model}`;
